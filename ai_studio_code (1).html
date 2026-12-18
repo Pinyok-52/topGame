@@ -1,0 +1,3523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Voxel Meadow Survival</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1520;
+      font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif;
+      touch-action: none;
+      color: #f4f7fb;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    #lowFatigueVignette {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(0,0,0,0) 52%, rgba(180, 24, 48, 0.55) 100%);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    #uiLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hud-top-left {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .status-pill {
+      background: rgba(12, 18, 28, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+
+    .bars-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .hearts {
+      color: #ff5b77;
+      letter-spacing: 1px;
+      font-size: 13px;
+    }
+
+    .hunger {
+      color: #ffb84d;
+      letter-spacing: 1px;
+      font-size: 13px;
+    }
+
+    .fatigue-pill {
+      min-width: 172px;
+      justify-content: space-between;
+    }
+
+    .fatigue-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: #b9e9ff;
+      letter-spacing: 0.3px;
+    }
+
+    .fatigue-track {
+      flex: 1;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .fatigue-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #35d4ff, #54f0b4);
+      transition: width 0.08s linear, background 0.2s ease;
+    }
+
+    .fatigue-fill.warn {
+      background: linear-gradient(90deg, #ffaa2b, #ffe066);
+    }
+
+    .fatigue-fill.danger {
+      background: linear-gradient(90deg, #ff3658, #ff7a59);
+    }
+
+    .fatigue-num {
+      font-size: 11px;
+      font-weight: 800;
+      min-width: 30px;
+      text-align: right;
+      color: #e6f6ff;
+    }
+
+    .hud-top-right {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      right: max(10px, env(safe-area-inset-right));
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .top-btn {
+      background: rgba(12, 18, 28, 0.68);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      border-radius: 11px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    .top-btn:active {
+      transform: scale(0.94);
+      background: rgba(30, 44, 66, 0.85);
+    }
+
+    #crosshair {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    #crosshair::before,
+    #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.75);
+      border-radius: 2px;
+      transition: background 0.12s ease, transform 0.12s ease;
+    }
+
+    #crosshair::before {
+      left: 50%;
+      top: 2px;
+      width: 2px;
+      height: 18px;
+      transform: translateX(-50%);
+    }
+
+    #crosshair::after {
+      top: 50%;
+      left: 2px;
+      height: 2px;
+      width: 18px;
+      transform: translateY(-50%);
+    }
+
+    #crosshair.animal-target::before,
+    #crosshair.animal-target::after {
+      background: #ff7ba9;
+    }
+
+    #crosshair.interact-target::before,
+    #crosshair.interact-target::after {
+      background: #ffd166;
+    }
+
+    #targetBanner {
+      position: absolute;
+      top: 98px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(12, 18, 28, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    #targetBanner.visible {
+      opacity: 1;
+    }
+
+    #hudToast {
+      position: absolute;
+      top: 136px;
+      left: 50%;
+      transform: translateX(-50%) translateY(6px);
+      background: rgba(34, 22, 16, 0.86);
+      border: 1px solid rgba(255, 206, 128, 0.42);
+      color: #ffe3b0;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    #hudToast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Mobile Virtual Joystick */
+    #joystickZone {
+      position: absolute;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
+      width: 132px;
+      height: 132px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #joystickBase {
+      width: 118px;
+      height: 118px;
+      margin: 7px;
+      border-radius: 50%;
+      background: rgba(14, 20, 32, 0.42);
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      position: relative;
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.28);
+    }
+
+    #joystickKnob {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.92), rgba(205, 220, 240, 0.72));
+      border: 2px solid rgba(255, 255, 255, 0.7);
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+    }
+
+    /* Action Touch Buttons */
+    #actionCluster {
+      position: absolute;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
+      display: grid;
+      grid-template-columns: repeat(2, 62px);
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .act-btn {
+      width: 62px;
+      height: 56px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 22, 34, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
+      transition: transform 0.07s ease, background 0.14s ease, border-color 0.14s ease;
+      touch-action: none;
+    }
+
+    .act-btn:active,
+    .act-btn.pressed {
+      transform: scale(0.92);
+      background: rgba(45, 68, 98, 0.85);
+    }
+
+    .act-btn.jump-btn {
+      grid-column: 2;
+      background: rgba(32, 92, 148, 0.68);
+    }
+
+    .act-btn.use-btn {
+      background: rgba(168, 118, 28, 0.56);
+    }
+
+    .act-btn.use-btn.ready {
+      background: rgba(224, 156, 30, 0.9);
+      border-color: #ffe29a;
+    }
+
+    #petBtn {
+      grid-column: 1 / span 2;
+      width: 134px;
+      height: 50px;
+      background: rgba(176, 58, 102, 0.64);
+      border: 1px solid rgba(255, 178, 206, 0.42);
+      font-size: 16px;
+      letter-spacing: 0.4px;
+    }
+
+    #petBtn.ready {
+      background: rgba(228, 72, 128, 0.92);
+      border-color: #ffd0e2;
+      box-shadow: 0 0 18px rgba(255, 100, 156, 0.55);
+    }
+
+    /* Hotbar */
+    #hotbar {
+      position: absolute;
+      left: 50%;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      display: flex;
+      gap: 5px;
+      padding: 6px;
+      border-radius: 15px;
+      background: rgba(12, 18, 28, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      pointer-events: auto;
+      max-width: calc(100vw - 20px);
+      overflow-x: auto;
+    }
+
+    .hotbar-slot {
+      width: 46px;
+      height: 46px;
+      flex: 0 0 46px;
+      border-radius: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .hotbar-slot.active {
+      border-color: #ffdd75;
+      background: rgba(255, 221, 117, 0.2);
+      transform: translateY(-2px);
+    }
+
+    .slot-icon {
+      width: 30px;
+      height: 30px;
+      image-rendering: pixelated;
+      border-radius: 4px;
+    }
+
+    .slot-count {
+      position: absolute;
+      right: 3px;
+      bottom: 1px;
+      font-size: 10px;
+      font-weight: 800;
+      text-shadow: 0 1px 2px #000;
+      color: #fff;
+    }
+
+    /* Inventory, Help & Death Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(6, 10, 16, 0.65);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: rgba(18, 26, 38, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .modal-title {
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .inv-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .inv-item {
+      background: rgba(255, 255, 255, 0.06);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 10px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .inv-item.selected {
+      border-color: #ffdd75;
+      background: rgba(255, 221, 117, 0.16);
+    }
+
+    .inv-name {
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .inv-qty {
+      font-size: 11px;
+      color: #b7c7dc;
+    }
+
+    .eat-inline-btn {
+      margin-top: 2px;
+      background: #7c4524;
+      border: 1px solid #d49b6a;
+      color: #fff6e8;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .eat-inline-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    .help-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #d6e2f0;
+    }
+
+    /* Death Screen Overlay */
+    #deathScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(48, 8, 16, 0.78);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+
+    #deathScreen.open {
+      display: flex;
+      opacity: 1;
+    }
+
+    .death-card {
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+      background: rgba(28, 12, 18, 0.92);
+      border: 1px solid rgba(255, 110, 130, 0.42);
+      border-radius: 20px;
+      padding: 26px 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .death-title {
+      font-size: 26px;
+      font-weight: 900;
+      color: #ff6b81;
+      margin-bottom: 8px;
+    }
+
+    .death-sub {
+      font-size: 14px;
+      color: #f0ccd4;
+      line-height: 1.45;
+      margin-bottom: 22px;
+    }
+
+    #respawnBtn {
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: 14px;
+      border: 1px solid #ffd2da;
+      background: linear-gradient(135deg, #e84868, #c42b4d);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(232, 72, 104, 0.42);
+    }
+
+    #respawnBtn:active {
+      transform: scale(0.96);
+    }
+
+    @media (max-width: 560px) {
+      .hotbar-slot {
+        width: 40px;
+        height: 40px;
+        flex: 0 0 40px;
+      }
+      .slot-icon {
+        width: 26px;
+        height: 26px;
+      }
+      #joystickZone {
+        width: 116px;
+        height: 116px;
+        bottom: max(74px, calc(env(safe-area-inset-bottom) + 64px));
+      }
+      #joystickBase {
+        width: 104px;
+        height: 104px;
+      }
+      #joystickKnob {
+        width: 42px;
+        height: 42px;
+      }
+      #actionCluster {
+        grid-template-columns: repeat(2, 56px);
+        gap: 8px;
+        bottom: max(74px, calc(env(safe-area-inset-bottom) + 64px));
+      }
+      .act-btn {
+        width: 56px;
+        height: 50px;
+        font-size: 12px;
+      }
+      #petBtn {
+        width: 120px;
+        height: 46px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="lowFatigueVignette"></div>
+
+  <div id="uiLayer">
+    <div class="hud-top-left">
+      <div class="status-pill">
+        <span id="timeLabel">Day 1 - Morning</span>
+      </div>
+      <div class="status-pill bars-row">
+        <span class="hearts" id="heartsLabel">♥♥♥♥♥</span>
+        <span class="hunger" id="hungerLabel">●●●●●</span>
+      </div>
+      <div class="status-pill fatigue-pill">
+        <span class="fatigue-label">Fatigue</span>
+        <div class="fatigue-track">
+          <div class="fatigue-fill" id="fatigueFill"></div>
+        </div>
+        <span class="fatigue-num" id="fatigueNum">100</span>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <button class="top-btn" id="bagBtn">Bag</button>
+      <button class="top-btn" id="soundBtn">Sound On</button>
+      <button class="top-btn" id="helpBtn">Controls</button>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="targetBanner"></div>
+    <div id="hudToast"></div>
+
+    <div id="joystickZone">
+      <div id="joystickBase">
+        <div id="joystickKnob"></div>
+      </div>
+    </div>
+
+    <div id="actionCluster">
+      <button class="act-btn use-btn" id="useBtn">Use</button>
+      <button class="act-btn jump-btn" id="jumpBtn">Jump</button>
+      <button class="act-btn" id="breakBtn">Break</button>
+      <button class="act-btn" id="placeBtn">Place</button>
+      <button class="act-btn" id="petBtn">«pet»</button>
+    </div>
+
+    <div id="hotbar"></div>
+  </div>
+
+  <!-- Inventory Modal -->
+  <div class="modal-backdrop" id="bagModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">Survival Backpack</div>
+        <button class="top-btn" id="closeBagBtn">Close</button>
+      </div>
+      <div class="inv-grid" id="invGrid"></div>
+    </div>
+  </div>
+
+  <!-- Controls Modal -->
+  <div class="modal-backdrop" id="helpModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">Controls and Guide</div>
+        <button class="top-btn" id="closeHelpBtn">Close</button>
+      </div>
+      <ul class="help-list">
+        <li>Move with the left thumbstick or WASD keys.</li>
+        <li>Drag the right side of the screen or click canvas on desktop to look around.</li>
+        <li>Aim at blocks to Break or Place using your selected hotbar slot.</li>
+        <li>Explore the two brick houses and tap Use or E to open and close doors and windows.</li>
+        <li>Place Torches to light up the night with dynamic warm light.</li>
+        <li>Aim at cows, pigs, or sheep to freeze them in place, then get close and press the pet button to pet under their chin.</li>
+        <li>Watch your Fatigue bar while petting animals because longer petting drains fatigue faster and collapses you at zero.</li>
+        <li>Approach tom pearl to collect dropped Chocolate bars, then eat Chocolate from your hotbar or Bag to restore fatigue.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Death Screen -->
+  <div id="deathScreen">
+    <div class="death-card">
+      <div class="death-title">You Collapsed</div>
+      <div class="death-sub">Your fatigue reached zero while petting animals. Eat Chocolate from tom pearl to stay energized.</div>
+      <button id="respawnBtn">Respawn</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      if (typeof THREE === 'undefined') {
+        document.body.innerHTML = '<div style="padding:24px;font-family:sans-serif;color:#fff">Three.js failed to load. Please check your internet connection and reload.</div>';
+        return;
+      }
+
+      // =========================================================
+      // 1. CONSTANTS & BLOCK / ITEM DEFINITIONS
+      // =========================================================
+      const WORLD_X = 64;
+      const WORLD_Y = 28;
+      const WORLD_Z = 64;
+      const CHUNK_SIZE = 16;
+      const CHUNKS_X = WORLD_X / CHUNK_SIZE;
+      const CHUNKS_Z = WORLD_Z / CHUNK_SIZE;
+      const WATER_LEVEL = 7;
+
+      const SPAWN_POS = new THREE.Vector3(32.5, 10, 37.5);
+
+      const BLOCK = {
+        AIR: 0,
+        GRASS: 1,
+        DIRT: 2,
+        STONE: 3,
+        LOG: 4,
+        LEAVES: 5,
+        PLANKS: 6,
+        BRICK: 7,
+        COBBLE: 8,
+        SAND: 9,
+        WATER: 10,
+        GLASS: 11,
+        TORCH: 12,
+        CHOCOLATE: 13
+      };
+
+      const BLOCK_META = {
+        [BLOCK.GRASS]:     { name: 'Grass',     solid: true,  transparent: false, isItem: false, tiles: { top: 0, bottom: 2, side: 1 } },
+        [BLOCK.DIRT]:      { name: 'Dirt',      solid: true,  transparent: false, isItem: false, tiles: { top: 2, bottom: 2, side: 2 } },
+        [BLOCK.STONE]:     { name: 'Stone',     solid: true,  transparent: false, isItem: false, tiles: { top: 3, bottom: 3, side: 3 } },
+        [BLOCK.LOG]:       { name: 'Oak Log',   solid: true,  transparent: false, isItem: false, tiles: { top: 5, bottom: 5, side: 4 } },
+        [BLOCK.LEAVES]:    { name: 'Leaves',    solid: true,  transparent: true,  isItem: false, tiles: { top: 6, bottom: 6, side: 6 } },
+        [BLOCK.PLANKS]:    { name: 'Planks',    solid: true,  transparent: false, isItem: false, tiles: { top: 7, bottom: 7, side: 7 } },
+        [BLOCK.BRICK]:     { name: 'Brick',     solid: true,  transparent: false, isItem: false, tiles: { top: 8, bottom: 8, side: 8 } },
+        [BLOCK.COBBLE]:    { name: 'Cobble',    solid: true,  transparent: false, isItem: false, tiles: { top: 9, bottom: 9, side: 9 } },
+        [BLOCK.SAND]:      { name: 'Sand',      solid: true,  transparent: false, isItem: false, tiles: { top: 10, bottom: 10, side: 10 } },
+        [BLOCK.WATER]:     { name: 'Water',     solid: false, transparent: true,  isItem: false, tiles: { top: 11, bottom: 11, side: 11 } },
+        [BLOCK.GLASS]:     { name: 'Glass',     solid: true,  transparent: true,  isItem: false, tiles: { top: 12, bottom: 12, side: 12 } },
+        [BLOCK.TORCH]:     { name: 'Torch',     solid: false, transparent: true,  isItem: false, tiles: { top: 15, bottom: 15, side: 15 } },
+        [BLOCK.CHOCOLATE]: { name: 'Chocolate', solid: false, transparent: true,  isItem: true,  edible: true, tiles: { top: 16, bottom: 16, side: 16 } }
+      };
+
+      const INVENTORY_ITEMS = [
+        { id: BLOCK.GRASS,     count: 24 },
+        { id: BLOCK.DIRT,      count: 32 },
+        { id: BLOCK.BRICK,     count: 36 },
+        { id: BLOCK.PLANKS,    count: 32 },
+        { id: BLOCK.COBBLE,    count: 24 },
+        { id: BLOCK.LOG,       count: 16 },
+        { id: BLOCK.GLASS,     count: 16 },
+        { id: BLOCK.TORCH,     count: 16 },
+        { id: BLOCK.CHOCOLATE, count: 2 },
+        { id: BLOCK.LEAVES,    count: 20 },
+        { id: BLOCK.STONE,     count: 24 },
+        { id: BLOCK.SAND,      count: 16 }
+      ];
+      let hotbarCount = 9;
+      let selectedSlot = 2;
+
+      // =========================================================
+      // 2. PROCEDURAL REALISTIC VOXEL TEXTURE ATLAS (8x8 TILES)
+      // =========================================================
+      const ATLAS_GRID = 8;
+      const TILE_PX = 32;
+      const ATLAS_PX = ATLAS_GRID * TILE_PX;
+
+      function seededRand(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return function () {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      function paintTile(ctx, tileIndex, fn) {
+        const tx = (tileIndex % ATLAS_GRID) * TILE_PX;
+        const ty = Math.floor(tileIndex / ATLAS_GRID) * TILE_PX;
+        ctx.save();
+        ctx.translate(tx, ty);
+        fn(ctx, TILE_PX);
+        ctx.restore();
+      }
+
+      function buildAtlas() {
+        const canvas = document.createElement('canvas');
+        canvas.width = ATLAS_PX;
+        canvas.height = ATLAS_PX;
+        const ctx = canvas.getContext('2d');
+        const rnd = seededRand(1337);
+
+        function fillNoise(c, baseR, baseG, baseB, variance, alpha = 1) {
+          for (let y = 0; y < TILE_PX; y++) {
+            for (let x = 0; x < TILE_PX; x++) {
+              const d = Math.floor((rnd() - 0.5) * variance * 2);
+              const r = Math.max(0, Math.min(255, baseR + d));
+              const g = Math.max(0, Math.min(255, baseG + d));
+              const b = Math.max(0, Math.min(255, baseB + d));
+              c.fillStyle = `rgba(${r},${g},${b},${alpha})`;
+              c.fillRect(x, y, 1, 1);
+            }
+          }
+        }
+
+        // 0: Grass Top
+        paintTile(ctx, 0, (c) => {
+          fillNoise(c, 82, 148, 56, 20);
+          for (let i = 0; i < 65; i++) {
+            const x = Math.floor(rnd() * TILE_PX);
+            const y = Math.floor(rnd() * TILE_PX);
+            c.fillStyle = rnd() > 0.5 ? '#6db847' : '#3e7d29';
+            c.fillRect(x, y, 2, 1);
+          }
+        });
+
+        // 1: Grass Side
+        paintTile(ctx, 1, (c) => {
+          fillNoise(c, 122, 85, 54, 16);
+          for (let x = 0; x < TILE_PX; x++) {
+            const drop = 5 + Math.floor(rnd() * 4);
+            for (let y = 0; y < drop; y++) {
+              c.fillStyle = y < 3 ? '#59a63c' : '#4a8d31';
+              c.fillRect(x, y, 1, 1);
+            }
+          }
+        });
+
+        // 2: Dirt
+        paintTile(ctx, 2, (c) => {
+          fillNoise(c, 118, 82, 52, 18);
+          for (let i = 0; i < 28; i++) {
+            c.fillStyle = rnd() > 0.4 ? '#5a3d24' : '#96714d';
+            c.fillRect(Math.floor(rnd() * 30), Math.floor(rnd() * 30), 2, 2);
+          }
+        });
+
+        // 3: Stone
+        paintTile(ctx, 3, (c) => {
+          fillNoise(c, 128, 132, 136, 16);
+          for (let i = 0; i < 18; i++) {
+            const x = Math.floor(rnd() * 24);
+            const y = Math.floor(rnd() * 28);
+            c.fillStyle = 'rgba(72,76,82,0.45)';
+            c.fillRect(x, y, 5 + Math.floor(rnd() * 5), 2);
+          }
+        });
+
+        // 4: Oak Log Side
+        paintTile(ctx, 4, (c) => {
+          fillNoise(c, 102, 74, 45, 10);
+          for (let x = 0; x < TILE_PX; x += 3) {
+            c.fillStyle = x % 6 === 0 ? 'rgba(54,36,18,0.45)' : 'rgba(138,104,68,0.28)';
+            c.fillRect(x, 0, 2, TILE_PX);
+          }
+        });
+
+        // 5: Oak Log Top
+        paintTile(ctx, 5, (c) => {
+          fillNoise(c, 168, 132, 86, 10);
+          c.strokeStyle = '#6c4927';
+          c.lineWidth = 2;
+          c.strokeRect(1, 1, TILE_PX - 2, TILE_PX - 2);
+          c.strokeStyle = 'rgba(110,74,38,0.55)';
+          c.lineWidth = 1;
+          c.strokeRect(6, 6, TILE_PX - 12, TILE_PX - 12);
+          c.strokeRect(11, 11, TILE_PX - 22, TILE_PX - 22);
+        });
+
+        // 6: Leaves
+        paintTile(ctx, 6, (c) => {
+          fillNoise(c, 58, 118, 42, 22);
+          for (let i = 0; i < 40; i++) {
+            c.fillStyle = rnd() > 0.5 ? '#26581a' : '#76c453';
+            c.fillRect(Math.floor(rnd() * 29), Math.floor(rnd() * 29), 3, 3);
+          }
+        });
+
+        // 7: Wood Planks
+        paintTile(ctx, 7, (c) => {
+          fillNoise(c, 174, 130, 82, 10);
+          c.fillStyle = 'rgba(92,62,32,0.5)';
+          for (let y = 0; y < TILE_PX; y += 8) {
+            c.fillRect(0, y, TILE_PX, 1);
+          }
+          c.fillRect(15, 0, 1, 8);
+          c.fillRect(7, 8, 1, 8);
+          c.fillRect(22, 16, 1, 8);
+          c.fillRect(12, 24, 1, 8);
+        });
+
+        // 8: Brick
+        paintTile(ctx, 8, (c) => {
+          c.fillStyle = '#bfb9b0';
+          c.fillRect(0, 0, TILE_PX, TILE_PX);
+          const rows = 4;
+          const h = TILE_PX / rows;
+          for (let r = 0; r < rows; r++) {
+            const offset = (r % 2) * 8;
+            for (let x = -8; x < TILE_PX; x += 16) {
+              const shade = Math.floor((rnd() - 0.5) * 26);
+              c.fillStyle = `rgb(${168 + shade},${74 + Math.floor(shade * 0.4)},${58 + Math.floor(shade * 0.3)})`;
+              c.fillRect(x + offset + 1, r * h + 1, 14, h - 2);
+              c.fillStyle = 'rgba(255,210,190,0.14)';
+              c.fillRect(x + offset + 1, r * h + 1, 14, 1);
+            }
+          }
+        });
+
+        // 9: Cobblestone
+        paintTile(ctx, 9, (c) => {
+          c.fillStyle = '#5c6066';
+          c.fillRect(0, 0, TILE_PX, TILE_PX);
+          for (let y = 0; y < TILE_PX; y += 8) {
+            for (let x = 0; x < TILE_PX; x += 8) {
+              const v = 116 + Math.floor(rnd() * 38);
+              c.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+              c.fillRect(x + 1, y + 1, 6, 6);
+            }
+          }
+        });
+
+        // 10: Sand
+        paintTile(ctx, 10, (c) => {
+          fillNoise(c, 218, 198, 142, 12);
+        });
+
+        // 11: Water
+        paintTile(ctx, 11, (c) => {
+          fillNoise(c, 42, 126, 206, 12, 0.78);
+          c.fillStyle = 'rgba(190, 232, 255, 0.35)';
+          c.fillRect(3, 6, 10, 2);
+          c.fillRect(16, 18, 12, 2);
+          c.fillRect(6, 25, 9, 2);
+        });
+
+        // 12: Glass
+        paintTile(ctx, 12, (c) => {
+          c.fillStyle = 'rgba(182, 232, 248, 0.25)';
+          c.fillRect(0, 0, TILE_PX, TILE_PX);
+          c.strokeStyle = 'rgba(225, 248, 255, 0.85)';
+          c.lineWidth = 2;
+          c.strokeRect(1, 1, TILE_PX - 2, TILE_PX - 2);
+          c.fillStyle = 'rgba(255, 255, 255, 0.55)';
+          c.fillRect(5, 5, 6, 2);
+          c.fillRect(7, 7, 4, 2);
+          c.fillRect(20, 21, 5, 2);
+        });
+
+        // 13: Door Wood
+        paintTile(ctx, 13, (c) => {
+          fillNoise(c, 126, 82, 44, 8);
+          c.strokeStyle = '#533218';
+          c.lineWidth = 2;
+          c.strokeRect(2, 2, TILE_PX - 4, TILE_PX - 4);
+          c.fillStyle = '#4c2e16';
+          c.fillRect(6, 6, TILE_PX - 12, 8);
+          c.fillRect(6, 18, TILE_PX - 12, 8);
+          c.fillStyle = '#f2c94c';
+          c.fillRect(24, 15, 3, 3);
+        });
+
+        // 14: Window Frame
+        paintTile(ctx, 14, (c) => {
+          c.fillStyle = 'rgba(175, 230, 248, 0.35)';
+          c.fillRect(0, 0, TILE_PX, TILE_PX);
+          c.strokeStyle = '#734a26';
+          c.lineWidth = 4;
+          c.strokeRect(2, 2, TILE_PX - 4, TILE_PX - 4);
+          c.fillStyle = '#734a26';
+          c.fillRect(TILE_PX / 2 - 1, 0, 2, TILE_PX);
+          c.fillRect(0, TILE_PX / 2 - 1, TILE_PX, 2);
+        });
+
+        // 15: Torch Icon
+        paintTile(ctx, 15, (c) => {
+          c.clearRect(0, 0, TILE_PX, TILE_PX);
+          c.fillStyle = '#7c4f28';
+          c.fillRect(13, 12, 6, 18);
+          c.fillStyle = '#ff9d2e';
+          c.fillRect(12, 6, 8, 7);
+          c.fillStyle = '#fff08a';
+          c.fillRect(14, 7, 4, 4);
+        });
+
+        // 16: Chocolate Bar Icon & Texture
+        paintTile(ctx, 16, (c) => {
+          c.clearRect(0, 0, TILE_PX, TILE_PX);
+          // Rich chocolate base
+          c.fillStyle = '#4e2816';
+          c.fillRect(4, 6, 24, 20);
+          // Segmented squares
+          for (let rx = 0; rx < 3; rx++) {
+            for (let ry = 0; ry < 2; ry++) {
+              const bx = 6 + rx * 7;
+              const by = 8 + ry * 8;
+              c.fillStyle = '#723e24';
+              c.fillRect(bx, by, 6, 7);
+              c.fillStyle = '#995c3a';
+              c.fillRect(bx, by, 5, 2);
+            }
+          }
+          // Golden foil wrapper on lower strip
+          c.fillStyle = '#d9a441';
+          c.fillRect(4, 20, 24, 6);
+          c.fillStyle = '#9e2a3b';
+          c.fillRect(4, 22, 24, 4);
+        });
+
+        return canvas;
+      }
+
+      const atlasCanvas = buildAtlas();
+      const atlasTexture = new THREE.CanvasTexture(atlasCanvas);
+      atlasTexture.magFilter = THREE.NearestFilter;
+      atlasTexture.minFilter = THREE.NearestFilter;
+      atlasTexture.wrapS = THREE.ClampToEdgeWrapping;
+      atlasTexture.wrapT = THREE.ClampToEdgeWrapping;
+
+      const tileThumbnails = {};
+      function getTileIconURL(tileIndex) {
+        if (tileThumbnails[tileIndex]) return tileThumbnails[tileIndex];
+        const c = document.createElement('canvas');
+        c.width = TILE_PX;
+        c.height = TILE_PX;
+        const cx = c.getContext('2d');
+        const sx = (tileIndex % ATLAS_GRID) * TILE_PX;
+        const sy = Math.floor(tileIndex / ATLAS_GRID) * TILE_PX;
+        cx.drawImage(atlasCanvas, sx, sy, TILE_PX, TILE_PX, 0, 0, TILE_PX, TILE_PX);
+        tileThumbnails[tileIndex] = c.toDataURL();
+        return tileThumbnails[tileIndex];
+      }
+
+      // =========================================================
+      // 3. WEB AUDIO SOUND EFFECTS
+      // =========================================================
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, type = 'sine', gainVal = 0.08, endFreq = null, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function playNoiseCrunch(duration = 0.08, delay = 0, cutoff = 1100, gainVal = 0.11) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.45));
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = cutoff;
+        filter.Q.value = 1.4;
+
+        const gain = ctx.createGain();
+        gain.gain.value = gainVal;
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(ctx.currentTime + delay);
+      }
+
+      function playBreakSound() { playTone(180, 0.09, 'triangle', 0.1, 75); }
+      function playPlaceSound() { playTone(140, 0.07, 'square', 0.06, 210); }
+      function playDoorSound(open) { playTone(open ? 220 : 290, 0.14, 'triangle', 0.08, open ? 320 : 170); }
+      function playPetSound() {
+        playTone(520, 0.14, 'sine', 0.06, 680);
+        playTone(680, 0.18, 'sine', 0.05, 860, 0.09);
+      }
+      function playAnimalSound(species) {
+        if (species === 'cow') playTone(125, 0.32, 'sawtooth', 0.04, 95);
+        else if (species === 'pig') playTone(260, 0.12, 'triangle', 0.05, 340);
+        else playTone(380, 0.22, 'triangle', 0.04, 310);
+      }
+      function playPickupSound() {
+        playTone(620, 0.09, 'sine', 0.07, 880);
+        playTone(880, 0.11, 'sine', 0.06, 1140, 0.06);
+      }
+      function playDropSound() {
+        playTone(320, 0.08, 'sine', 0.03, 210);
+      }
+      function playDeathSound() {
+        playTone(190, 0.28, 'sawtooth', 0.09, 62);
+        playTone(120, 0.45, 'triangle', 0.11, 45, 0.14);
+      }
+      function playRespawnSound() {
+        playTone(392, 0.14, 'sine', 0.07, 523);
+        playTone(523, 0.16, 'sine', 0.07, 659, 0.1);
+        playTone(784, 0.24, 'sine', 0.08, 987, 0.2);
+      }
+      function playChocolateEatSound(variant) {
+        if (variant === 0) {
+          playNoiseCrunch(0.08, 0.02, 1300, 0.12);
+          playNoiseCrunch(0.08, 0.19, 1050, 0.12);
+          playNoiseCrunch(0.09, 0.36, 1450, 0.13);
+          playTone(523, 0.16, 'sine', 0.07, 784, 0.46);
+        } else if (variant === 1) {
+          playNoiseCrunch(0.11, 0.05, 900, 0.13);
+          playNoiseCrunch(0.11, 0.28, 1200, 0.13);
+          playTone(440, 0.15, 'triangle', 0.06, 660, 0.44);
+          playTone(660, 0.18, 'sine', 0.07, 880, 0.56);
+        } else {
+          playNoiseCrunch(0.06, 0.03, 1600, 0.14);
+          playNoiseCrunch(0.06, 0.14, 1500, 0.14);
+          playTone(587, 0.12, 'sine', 0.08, 880, 0.24);
+          playTone(880, 0.18, 'sine', 0.08, 1175, 0.35);
+        }
+      }
+
+      // =========================================================
+      // 4. THREE.JS SCENE, LIGHTING, SKY & DAY/NIGHT CYCLE
+      // =========================================================
+      const canvas = document.getElementById('gameCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x8ecaff);
+      scene.fog = new THREE.FogExp2(0x8ecaff, 0.016);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 160);
+      scene.add(camera);
+
+      const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x4b5e3c, 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff6dc, 0.95);
+      sunLight.position.set(25, 45, 20);
+      scene.add(sunLight);
+
+      const skyGroup = new THREE.Group();
+      scene.add(skyGroup);
+
+      const sunMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 5, 5),
+        new THREE.MeshBasicMaterial({ color: 0xffe680 })
+      );
+      skyGroup.add(sunMesh);
+
+      const moonMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(4, 4, 4),
+        new THREE.MeshBasicMaterial({ color: 0xdce8ff })
+      );
+      skyGroup.add(moonMesh);
+
+      const starGeo = new THREE.BufferGeometry();
+      const starPos = [];
+      for (let i = 0; i < 240; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.45;
+        const r = 90;
+        starPos.push(
+          r * Math.sin(phi) * Math.cos(theta),
+          r * Math.cos(phi) + 10,
+          r * Math.sin(phi) * Math.sin(theta)
+        );
+      }
+      starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.7, transparent: true, opacity: 0 });
+      const starsMesh = new THREE.Points(starGeo, starMat);
+      skyGroup.add(starsMesh);
+
+      const MAX_TORCH_LIGHTS = 8;
+      const torchLightPool = [];
+      for (let i = 0; i < MAX_TORCH_LIGHTS; i++) {
+        const pl = new THREE.PointLight(0xff9c3b, 0, 13, 1.6);
+        scene.add(pl);
+        torchLightPool.push(pl);
+      }
+
+      // =========================================================
+      // 5. WORLD DATA & TERRAIN / BRICK HOUSES GENERATION
+      // =========================================================
+      const world = new Uint8Array(WORLD_X * WORLD_Y * WORLD_Z);
+
+      function idx(x, y, z) {
+        return x + WORLD_X * (z + WORLD_Z * y);
+      }
+
+      function inBounds(x, y, z) {
+        return x >= 0 && x < WORLD_X && y >= 0 && y < WORLD_Y && z >= 0 && z < WORLD_Z;
+      }
+
+      function getBlock(x, y, z) {
+        if (!inBounds(x, y, z)) return BLOCK.AIR;
+        return world[idx(x, y, z)];
+      }
+
+      function setBlockRaw(x, y, z, id) {
+        if (!inBounds(x, y, z)) return;
+        world[idx(x, y, z)] = id;
+      }
+
+      function hash2D(ix, iz) {
+        const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+
+      function smoothNoise(x, z) {
+        const ix = Math.floor(x);
+        const iz = Math.floor(z);
+        const fx = x - ix;
+        const fz = z - iz;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uz = fz * fz * (3 - 2 * fz);
+
+        const a = hash2D(ix, iz);
+        const b = hash2D(ix + 1, iz);
+        const c = hash2D(ix, iz + 1);
+        const d = hash2D(ix + 1, iz + 1);
+
+        return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+      }
+
+      function getTerrainHeight(x, z) {
+        const n1 = smoothNoise(x * 0.08, z * 0.08) * 5.2;
+        const n2 = smoothNoise(x * 0.18 + 11, z * 0.18 + 7) * 2.0;
+        let h = Math.round(6.2 + n1 + n2);
+
+        const dx = (x - 47) / 7.5;
+        const dz = (z - 38) / 6.5;
+        const distPond = Math.sqrt(dx * dx + dz * dz);
+        if (distPond < 1.15) {
+          h = Math.min(h, Math.round(4 + distPond * 3));
+        }
+
+        if (x >= 19 && x <= 31 && z >= 19 && z <= 31) h = 9;
+        if (x >= 37 && x <= 51 && z >= 15 && z <= 28) h = 9;
+        if (x >= 28 && x <= 37 && z >= 31 && z <= 42) h = 9;
+
+        return Math.max(3, Math.min(WORLD_Y - 10, h));
+      }
+
+      const doors = [];
+      const windowsList = [];
+      const torches = [];
+      const interactiveMeshes = [];
+
+      function createDoorObject(gx, gy, gz, facing) {
+        const pivot = new THREE.Group();
+        pivot.userData = { kind: 'door', gx, gy, gz, isOpen: false, angle: 0, targetAngle: 0, facing };
+
+        const doorMat = new THREE.MeshLambertMaterial({ color: 0x8b562d });
+        const trimMat = new THREE.MeshLambertMaterial({ color: 0x5d371a });
+        const knobMat = new THREE.MeshLambertMaterial({ color: 0xf4cf56 });
+
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.96, 0.14), doorMat);
+        panel.position.set(0.48, 0.98, 0);
+        pivot.add(panel);
+
+        const insetTop = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.56, 0.17), trimMat);
+        insetTop.position.set(0.48, 1.44, 0);
+        pivot.add(insetTop);
+
+        const insetBot = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.56, 0.17), trimMat);
+        insetBot.position.set(0.48, 0.56, 0);
+        pivot.add(insetBot);
+
+        const knob = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.24), knobMat);
+        knob.position.set(0.84, 0.95, 0);
+        pivot.add(knob);
+
+        if (facing === 'south' || facing === 'north') {
+          pivot.position.set(gx + 0.02, gy, gz + 0.5);
+        } else {
+          pivot.rotation.y = Math.PI / 2;
+          pivot.position.set(gx + 0.5, gy, gz + 0.98);
+        }
+        pivot.userData.baseRotY = pivot.rotation.y;
+
+        [panel, insetTop, insetBot, knob].forEach((m) => {
+          m.userData.interactParent = pivot;
+          interactiveMeshes.push(m);
+        });
+
+        scene.add(pivot);
+        doors.push(pivot);
+      }
+
+      function createWindowObject(gx, gy, gz, axis) {
+        const pivot = new THREE.Group();
+        pivot.userData = { kind: 'window', gx, gy, gz, isOpen: false, angle: 0, targetAngle: 0, axis };
+
+        const frameMat = new THREE.MeshLambertMaterial({ color: 0x734926 });
+        const glassMat = new THREE.MeshLambertMaterial({
+          color: 0xaee6fa,
+          transparent: true,
+          opacity: 0.48
+        });
+
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.88, 0.08), glassMat);
+        pane.position.set(0.44, 0.48, 0);
+        pivot.add(pane);
+
+        const barTop = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.1, 0.14), frameMat);
+        barTop.position.set(0.48, 0.93, 0);
+        const barBot = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.1, 0.14), frameMat);
+        barBot.position.set(0.48, 0.05, 0);
+        const barL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.96, 0.14), frameMat);
+        barL.position.set(0.05, 0.48, 0);
+        const barR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.96, 0.14), frameMat);
+        barR.position.set(0.91, 0.48, 0);
+        const barMid = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.84, 0.12), frameMat);
+        barMid.position.set(0.48, 0.48, 0);
+        pivot.add(barTop, barBot, barL, barR, barMid);
+
+        if (axis === 'x') {
+          pivot.position.set(gx + 0.02, gy, gz + 0.5);
+        } else {
+          pivot.rotation.y = Math.PI / 2;
+          pivot.position.set(gx + 0.5, gy, gz + 0.98);
+        }
+        pivot.userData.baseRotY = pivot.rotation.y;
+
+        [pane, barTop, barBot, barL, barR, barMid].forEach((m) => {
+          m.userData.interactParent = pivot;
+          interactiveMeshes.push(m);
+        });
+
+        scene.add(pivot);
+        windowsList.push(pivot);
+      }
+
+      function addTorchVisual(gx, gy, gz) {
+        const group = new THREE.Group();
+        group.position.set(gx + 0.5, gy, gz + 0.5);
+
+        const stick = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.62, 0.14),
+          new THREE.MeshLambertMaterial({ color: 0x7a4e26 })
+        );
+        stick.position.y = 0.31;
+        group.add(stick);
+
+        const ember = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.16, 0.18),
+          new THREE.MeshBasicMaterial({ color: 0xff8c24 })
+        );
+        ember.position.y = 0.66;
+        group.add(ember);
+
+        const flame = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.16, 0.12),
+          new THREE.MeshBasicMaterial({ color: 0xfff078 })
+        );
+        flame.position.y = 0.78;
+        group.add(flame);
+
+        scene.add(group);
+        torches.push({ gx, gy, gz, group, flame, phase: Math.random() * 10 });
+      }
+
+      function removeTorchVisual(gx, gy, gz) {
+        const i = torches.findIndex((t) => t.gx === gx && t.gy === gy && t.gz === gz);
+        if (i !== -1) {
+          scene.remove(torches[i].group);
+          torches.splice(i, 1);
+        }
+      }
+
+      function buildBrickHouse(x0, y0, z0, w, d) {
+        const h = 4;
+        for (let x = x0; x < x0 + w; x++) {
+          for (let z = z0; z < z0 + d; z++) {
+            setBlockRaw(x, y0 - 1, z, BLOCK.COBBLE);
+            setBlockRaw(x, y0, z, BLOCK.PLANKS);
+            for (let y = y0 + 1; y <= y0 + h + 2; y++) {
+              setBlockRaw(x, y, z, BLOCK.AIR);
+            }
+          }
+        }
+
+        for (let y = y0 + 1; y <= y0 + h; y++) {
+          for (let x = x0; x < x0 + w; x++) {
+            setBlockRaw(x, y, z0, BLOCK.BRICK);
+            setBlockRaw(x, y, z0 + d - 1, BLOCK.BRICK);
+          }
+          for (let z = z0; z < z0 + d; z++) {
+            setBlockRaw(x0, y, z, BLOCK.BRICK);
+            setBlockRaw(x0 + w - 1, y, z, BLOCK.BRICK);
+          }
+        }
+
+        for (let step = 0; step <= Math.floor(w / 2); step++) {
+          const ry = y0 + h + 1 + step;
+          for (let z = z0 - 1; z <= z0 + d; z++) {
+            for (let x = x0 - 1 + step; x <= x0 + w - step; x++) {
+              if (x >= x0 - 1 && x <= x0 + w && z >= 0 && z < WORLD_Z) {
+                setBlockRaw(x, ry, z, step === 0 ? BLOCK.COBBLE : BLOCK.PLANKS);
+              }
+            }
+          }
+        }
+
+        const doorX = x0 + Math.floor(w / 2);
+        const doorZ = z0 + d - 1;
+        setBlockRaw(doorX, y0 + 1, doorZ, BLOCK.AIR);
+        setBlockRaw(doorX, y0 + 2, doorZ, BLOCK.AIR);
+        createDoorObject(doorX, y0 + 1, doorZ, 'south');
+
+        const winPositions = [
+          { x: x0 + 1, y: y0 + 2, z: doorZ, axis: 'x' },
+          { x: x0 + w - 2, y: y0 + 2, z: doorZ, axis: 'x' },
+          { x: x0, y: y0 + 2, z: z0 + Math.floor(d / 2), axis: 'z' },
+          { x: x0 + w - 1, y: y0 + 2, z: z0 + Math.floor(d / 2), axis: 'z' }
+        ];
+        winPositions.forEach((wp) => {
+          setBlockRaw(wp.x, wp.y, wp.z, BLOCK.AIR);
+          createWindowObject(wp.x, wp.y, wp.z, wp.axis);
+        });
+
+        setBlockRaw(doorX - 1, y0 + 2, doorZ + 1, BLOCK.TORCH);
+        addTorchVisual(doorX - 1, y0 + 2, doorZ + 1);
+        setBlockRaw(doorX + 1, y0 + 2, doorZ + 1, BLOCK.TORCH);
+        addTorchVisual(doorX + 1, y0 + 2, doorZ + 1);
+
+        setBlockRaw(x0 + 1, y0 + 1, z0 + 1, BLOCK.TORCH);
+        addTorchVisual(x0 + 1, y0 + 1, z0 + 1);
+        setBlockRaw(x0 + w - 2, y0 + 1, z0 + 1, BLOCK.TORCH);
+        addTorchVisual(x0 + w - 2, y0 + 1, z0 + 1);
+      }
+
+      function placeTree(tx, ty, tz) {
+        const trunkH = 4 + Math.floor(hash2D(tx, tz) * 2);
+        for (let y = 0; y < trunkH; y++) {
+          setBlockRaw(tx, ty + y, tz, BLOCK.LOG);
+        }
+        const top = ty + trunkH;
+        for (let dy = -1; dy <= 2; dy++) {
+          const rad = dy === 2 ? 1 : 2;
+          for (let dx = -rad; dx <= rad; dx++) {
+            for (let dz = -rad; dz <= rad; dz++) {
+              if (Math.abs(dx) === rad && Math.abs(dz) === rad && dy > 0) continue;
+              if (getBlock(tx + dx, top + dy, tz + dz) === BLOCK.AIR) {
+                setBlockRaw(tx + dx, top + dy, tz + dz, BLOCK.LEAVES);
+              }
+            }
+          }
+        }
+      }
+
+      function generateWorld() {
+        for (let x = 0; x < WORLD_X; x++) {
+          for (let z = 0; z < WORLD_Z; z++) {
+            const h = getTerrainHeight(x, z);
+            for (let y = 0; y < WORLD_Y; y++) {
+              if (y === 0) {
+                setBlockRaw(x, y, z, BLOCK.STONE);
+              } else if (y < h - 3) {
+                setBlockRaw(x, y, z, BLOCK.STONE);
+              } else if (y < h) {
+                setBlockRaw(x, y, z, h <= WATER_LEVEL ? BLOCK.SAND : BLOCK.DIRT);
+              } else if (y === h) {
+                setBlockRaw(x, y, z, h <= WATER_LEVEL ? BLOCK.SAND : BLOCK.GRASS);
+              } else if (y <= WATER_LEVEL) {
+                setBlockRaw(x, y, z, BLOCK.WATER);
+              } else {
+                setBlockRaw(x, y, z, BLOCK.AIR);
+              }
+            }
+          }
+        }
+
+        buildBrickHouse(21, 9, 21, 7, 7);
+        buildBrickHouse(40, 9, 17, 9, 7);
+
+        for (let x = 4; x < WORLD_X - 4; x += 4) {
+          for (let z = 4; z < WORLD_Z - 4; z += 4) {
+            if (x >= 18 && x <= 33 && z >= 18 && z <= 33) continue;
+            if (x >= 37 && x <= 52 && z >= 14 && z <= 29) continue;
+            if (x >= 27 && x <= 38 && z >= 30 && z <= 43) continue;
+            const n = hash2D(x * 3 + 5, z * 7 + 2);
+            if (n > 0.62) {
+              const rx = x + Math.floor(hash2D(x, z) * 2);
+              const rz = z + Math.floor(hash2D(z, x) * 2);
+              const ry = getTerrainHeight(rx, rz);
+              if (ry > WATER_LEVEL + 1 && getBlock(rx, ry, rz) === BLOCK.GRASS) {
+                placeTree(rx, ry + 1, rz);
+              }
+            }
+          }
+        }
+      }
+
+      generateWorld();
+
+      // =========================================================
+      // 6. CHUNKED VOXEL MESHING WITH AMBIENT OCCLUSION
+      // =========================================================
+      const opaqueMat = new THREE.MeshLambertMaterial({
+        map: atlasTexture,
+        vertexColors: true
+      });
+
+      const transMat = new THREE.MeshLambertMaterial({
+        map: atlasTexture,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide
+      });
+
+      const chunks = [];
+      for (let cx = 0; cx < CHUNKS_X; cx++) {
+        chunks[cx] = [];
+        for (let cz = 0; cz < CHUNKS_Z; cz++) {
+          chunks[cx][cz] = { opaque: null, trans: null };
+        }
+      }
+
+      const FACES = [
+        {
+          dir: [0, 1, 0],
+          corners: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]],
+          aoDirs: [
+            [[-1, 1, 0], [0, 1, 1], [-1, 1, 1]],
+            [[1, 1, 0], [0, 1, 1], [1, 1, 1]],
+            [[1, 1, 0], [0, 1, -1], [1, 1, -1]],
+            [[-1, 1, 0], [0, 1, -1], [-1, 1, -1]]
+          ],
+          shade: 1.0,
+          role: 'top'
+        },
+        {
+          dir: [0, -1, 0],
+          corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],
+          aoDirs: [
+            [[-1, -1, 0], [0, -1, -1], [-1, -1, -1]],
+            [[1, -1, 0], [0, -1, -1], [1, -1, -1]],
+            [[1, -1, 0], [0, -1, 1], [1, -1, 1]],
+            [[-1, -1, 0], [0, -1, 1], [-1, -1, 1]]
+          ],
+          shade: 0.62,
+          role: 'bottom'
+        },
+        {
+          dir: [0, 0, 1],
+          corners: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]],
+          aoDirs: [
+            [[-1, 0, 1], [0, -1, 1], [-1, -1, 1]],
+            [[1, 0, 1], [0, -1, 1], [1, -1, 1]],
+            [[1, 0, 1], [0, 1, 1], [1, 1, 1]],
+            [[-1, 0, 1], [0, 1, 1], [-1, 1, 1]]
+          ],
+          shade: 0.88,
+          role: 'side'
+        },
+        {
+          dir: [0, 0, -1],
+          corners: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]],
+          aoDirs: [
+            [[1, 0, -1], [0, -1, -1], [1, -1, -1]],
+            [[-1, 0, -1], [0, -1, -1], [-1, -1, -1]],
+            [[-1, 0, -1], [0, 1, -1], [-1, 1, -1]],
+            [[1, 0, -1], [0, 1, -1], [1, 1, -1]]
+          ],
+          shade: 0.82,
+          role: 'side'
+        },
+        {
+          dir: [1, 0, 0],
+          corners: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]],
+          aoDirs: [
+            [[1, 0, 1], [1, -1, 0], [1, -1, 1]],
+            [[1, 0, -1], [1, -1, 0], [1, -1, -1]],
+            [[1, 0, -1], [1, 1, 0], [1, 1, -1]],
+            [[1, 0, 1], [1, 1, 0], [1, 1, 1]]
+          ],
+          shade: 0.92,
+          role: 'side'
+        },
+        {
+          dir: [-1, 0, 0],
+          corners: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]],
+          aoDirs: [
+            [[-1, 0, -1], [-1, -1, 0], [-1, -1, -1]],
+            [[-1, 0, 1], [-1, -1, 0], [-1, -1, 1]],
+            [[-1, 0, 1], [-1, 1, 0], [-1, 1, 1]],
+            [[-1, 0, -1], [-1, 1, 0], [-1, 1, -1]]
+          ],
+          shade: 0.78,
+          role: 'side'
+        }
+      ];
+
+      function isOpaqueForAO(x, y, z) {
+        const b = getBlock(x, y, z);
+        if (b === BLOCK.AIR || !BLOCK_META[b]) return false;
+        return !BLOCK_META[b].transparent;
+      }
+
+      function rebuildChunk(cx, cz) {
+        const chunk = chunks[cx][cz];
+        if (chunk.opaque) {
+          scene.remove(chunk.opaque);
+          chunk.opaque.geometry.dispose();
+          chunk.opaque = null;
+        }
+        if (chunk.trans) {
+          scene.remove(chunk.trans);
+          chunk.trans.geometry.dispose();
+          chunk.trans = null;
+        }
+
+        const op = { pos: [], norm: [], uv: [], col: [], idx: [] };
+        const tr = { pos: [], norm: [], uv: [], col: [], idx: [] };
+
+        const xStart = cx * CHUNK_SIZE;
+        const zStart = cz * CHUNK_SIZE;
+        const tileStep = 1 / ATLAS_GRID;
+        const eps = 0.0015;
+
+        for (let x = xStart; x < xStart + CHUNK_SIZE; x++) {
+          for (let z = zStart; z < zStart + CHUNK_SIZE; z++) {
+            for (let y = 0; y < WORLD_Y; y++) {
+              const id = getBlock(x, y, z);
+              if (id === BLOCK.AIR || id === BLOCK.TORCH || !BLOCK_META[id] || BLOCK_META[id].isItem) continue;
+              const meta = BLOCK_META[id];
+              const buf = meta.transparent ? tr : op;
+
+              for (let f = 0; f < 6; f++) {
+                const face = FACES[f];
+                const nx = x + face.dir[0];
+                const ny = y + face.dir[1];
+                const nz = z + face.dir[2];
+                const nb = getBlock(nx, ny, nz);
+
+                if (meta.transparent) {
+                  if (nb === id) continue;
+                  if (id === BLOCK.WATER && nb !== BLOCK.AIR && BLOCK_META[nb] && !BLOCK_META[nb].transparent) continue;
+                } else {
+                  if (nb !== BLOCK.AIR && BLOCK_META[nb] && !BLOCK_META[nb].transparent) continue;
+                }
+
+                const tile = meta.tiles[face.role];
+                const tx = tile % ATLAS_GRID;
+                const ty = Math.floor(tile / ATLAS_GRID);
+                const u0 = tx * tileStep + eps;
+                const u1 = (tx + 1) * tileStep - eps;
+                const v1 = 1 - ty * tileStep - eps;
+                const v0 = 1 - (ty + 1) * tileStep + eps;
+
+                const uvCoords = [
+                  [u0, v0],
+                  [u1, v0],
+                  [u1, v1],
+                  [u0, v1]
+                ];
+
+                const baseVert = buf.pos.length / 3;
+                const aoValues = [];
+
+                for (let c = 0; c < 4; c++) {
+                  const corner = face.corners[c];
+                  const pyOffset = (id === BLOCK.WATER && face.role === 'top') ? -0.14 : 0;
+                  buf.pos.push(x + corner[0], y + corner[1] + pyOffset, z + corner[2]);
+                  buf.norm.push(face.dir[0], face.dir[1], face.dir[2]);
+                  buf.uv.push(uvCoords[c][0], uvCoords[c][1]);
+
+                  let ao = 1.0;
+                  if (!meta.transparent) {
+                    const ad = face.aoDirs[c];
+                    const s1 = isOpaqueForAO(x + ad[0][0], y + ad[0][1], z + ad[0][2]) ? 1 : 0;
+                    const s2 = isOpaqueForAO(x + ad[1][0], y + ad[1][1], z + ad[1][2]) ? 1 : 0;
+                    const cr = isOpaqueForAO(x + ad[2][0], y + ad[2][1], z + ad[2][2]) ? 1 : 0;
+                    const occ = (s1 && s2) ? 3 : (s1 + s2 + cr);
+                    ao = 1.0 - occ * 0.14;
+                  }
+                  aoValues.push(ao);
+                  const lum = face.shade * ao;
+                  buf.col.push(lum, lum, lum);
+                }
+
+                if (aoValues[0] + aoValues[2] > aoValues[1] + aoValues[3]) {
+                  buf.idx.push(baseVert, baseVert + 1, baseVert + 2, baseVert, baseVert + 2, baseVert + 3);
+                } else {
+                  buf.idx.push(baseVert + 1, baseVert + 2, baseVert + 3, baseVert + 1, baseVert + 3, baseVert);
+                }
+              }
+            }
+          }
+        }
+
+        function makeMesh(buf, mat) {
+          if (buf.pos.length === 0) return null;
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+          geo.setAttribute('normal', new THREE.Float32BufferAttribute(buf.norm, 3));
+          geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
+          geo.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
+          geo.setIndex(buf.idx);
+          return new THREE.Mesh(geo, mat);
+        }
+
+        chunk.opaque = makeMesh(op, opaqueMat);
+        if (chunk.opaque) scene.add(chunk.opaque);
+
+        chunk.trans = makeMesh(tr, transMat);
+        if (chunk.trans) scene.add(chunk.trans);
+      }
+
+      function rebuildAllChunks() {
+        for (let cx = 0; cx < CHUNKS_X; cx++) {
+          for (let cz = 0; cz < CHUNKS_Z; cz++) {
+            rebuildChunk(cx, cz);
+          }
+        }
+      }
+
+      function setBlockAndRebuild(x, y, z, id) {
+        if (!inBounds(x, y, z)) return;
+        setBlockRaw(x, y, z, id);
+        const cx = Math.floor(x / CHUNK_SIZE);
+        const cz = Math.floor(z / CHUNK_SIZE);
+        rebuildChunk(cx, cz);
+        const lx = x % CHUNK_SIZE;
+        const lz = z % CHUNK_SIZE;
+        if (lx === 0 && cx > 0) rebuildChunk(cx - 1, cz);
+        if (lx === CHUNK_SIZE - 1 && cx < CHUNKS_X - 1) rebuildChunk(cx + 1, cz);
+        if (lz === 0 && cz > 0) rebuildChunk(cx, cz - 1);
+        if (lz === CHUNK_SIZE - 1 && cz < CHUNKS_Z - 1) rebuildChunk(cx, cz + 1);
+      }
+
+      rebuildAllChunks();
+
+      const highlightMesh = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01)),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 })
+      );
+      highlightMesh.visible = false;
+      scene.add(highlightMesh);
+
+      // =========================================================
+      // 7. FRIENDLY ANIMALS (COWS, PIGS, SHEEP - NO HOSTILE MOBS)
+      // =========================================================
+      const animals = [];
+      const animalHitMeshes = [];
+
+      function buildAnimalModel(species) {
+        const root = new THREE.Group();
+        const legs = [];
+
+        let bodyMat, headMat, accentMat;
+        if (species === 'cow') {
+          bodyMat = new THREE.MeshLambertMaterial({ color: 0x5c3e2b });
+          headMat = new THREE.MeshLambertMaterial({ color: 0x6b4a35 });
+          accentMat = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
+        } else if (species === 'pig') {
+          bodyMat = new THREE.MeshLambertMaterial({ color: 0xf5a6b8 });
+          headMat = new THREE.MeshLambertMaterial({ color: 0xf8b6c6 });
+          accentMat = new THREE.MeshLambertMaterial({ color: 0xe37893 });
+        } else {
+          bodyMat = new THREE.MeshLambertMaterial({ color: 0xf6f4ee });
+          headMat = new THREE.MeshLambertMaterial({ color: 0xd8c3a5 });
+          accentMat = new THREE.MeshLambertMaterial({ color: 0x453b34 });
+        }
+
+        const legGeo = new THREE.BoxGeometry(0.22, 0.52, 0.22);
+        const legOffsets = [
+          [-0.24, 0.26, 0.36],
+          [0.24, 0.26, 0.36],
+          [-0.24, 0.26, -0.36],
+          [0.24, 0.26, -0.36]
+        ];
+        legOffsets.forEach((o) => {
+          const leg = new THREE.Mesh(legGeo, species === 'sheep' ? headMat : bodyMat);
+          leg.position.set(o[0], o[1], o[2]);
+          root.add(leg);
+          legs.push(leg);
+        });
+
+        const bodyH = species === 'pig' ? 0.56 : 0.68;
+        const bodyW = species === 'sheep' ? 0.78 : 0.72;
+        const bodyL = species === 'pig' ? 1.05 : 1.18;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyL), bodyMat);
+        body.position.set(0, 0.52 + bodyH * 0.5, 0);
+        root.add(body);
+
+        if (species === 'cow') {
+          const patch1 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.34, 0.42), accentMat);
+          patch1.position.set(0, 0.94, 0.16);
+          root.add(patch1);
+          const patch2 = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.28, 0.34), accentMat);
+          patch2.position.set(0, 0.82, -0.32);
+          root.add(patch2);
+        }
+
+        const headGroup = new THREE.Group();
+        const headY = species === 'pig' ? 0.86 : 1.04;
+        const headZ = bodyL * 0.5 + 0.22;
+        headGroup.position.set(0, headY, headZ);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.52), headMat);
+        headGroup.add(head);
+
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.04), eyeMat);
+        eyeL.position.set(-0.16, 0.08, 0.26);
+        const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.04), eyeMat);
+        eyeR.position.set(0.16, 0.08, 0.26);
+        headGroup.add(eyeL, eyeR);
+
+        if (species === 'cow') {
+          const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.14), accentMat);
+          muzzle.position.set(0, -0.11, 0.28);
+          headGroup.add(muzzle);
+          const hornL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.1), accentMat);
+          hornL.position.set(-0.26, 0.26, -0.05);
+          const hornR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.1), accentMat);
+          hornR.position.set(0.26, 0.26, -0.05);
+          headGroup.add(hornL, hornR);
+        } else if (species === 'pig') {
+          const snout = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.14), accentMat);
+          snout.position.set(0, -0.06, 0.29);
+          headGroup.add(snout);
+        } else {
+          const woolTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.52), bodyMat);
+          woolTop.position.set(0, 0.24, -0.02);
+          headGroup.add(woolTop);
+        }
+
+        root.add(headGroup);
+
+        const hitbox = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 1.5, 1.75),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitbox.position.set(0, 0.85, 0.16);
+        root.add(hitbox);
+
+        return { root, legs, headGroup, hitbox, chinOffsetY: headY - 0.26 };
+      }
+
+      function spawnAnimals() {
+        const speciesList = ['cow', 'pig', 'sheep'];
+        const presetSpots = [
+          [34, 34, 'cow'],
+          [28, 36, 'sheep'],
+          [36, 39, 'pig'],
+          [24, 31, 'cow'],
+          [42, 28, 'sheep']
+        ];
+
+        for (let i = 0; i < 15; i++) {
+          let sx, sz, sp;
+          if (i < presetSpots.length) {
+            sx = presetSpots[i][0] + 0.5;
+            sz = presetSpots[i][1] + 0.5;
+            sp = presetSpots[i][2];
+          } else {
+            sx = 8 + Math.random() * (WORLD_X - 16);
+            sz = 8 + Math.random() * (WORLD_Z - 16);
+            sp = speciesList[i % speciesList.length];
+          }
+
+          let sy = getTerrainHeight(Math.floor(sx), Math.floor(sz)) + 1;
+          if (sy <= WATER_LEVEL + 1) sy = WATER_LEVEL + 2;
+
+          const model = buildAnimalModel(sp);
+          model.root.position.set(sx, sy, sz);
+          model.root.rotation.y = Math.random() * Math.PI * 2;
+          scene.add(model.root);
+
+          const labelName = sp === 'cow' ? 'Cow' : (sp === 'pig' ? 'Pig' : 'Sheep');
+          const animalObj = {
+            species: sp,
+            labelName,
+            root: model.root,
+            legs: model.legs,
+            headGroup: model.headGroup,
+            chinOffsetY: model.chinOffsetY,
+            dirAngle: model.root.rotation.y,
+            walkTimer: Math.random() * 4,
+            pauseTimer: 0,
+            walkPhase: 0,
+            isHovered: false,
+            isBeingPetted: false,
+            soundCooldown: 0
+          };
+
+          model.hitbox.userData.animal = animalObj;
+          animalHitMeshes.push(model.hitbox);
+          animals.push(animalObj);
+        }
+      }
+
+      spawnAnimals();
+
+      // =========================================================
+      // 7B. FRIENDLY NPC: tom pearl & DROPPED CHOCOLATE SYSTEM
+      // =========================================================
+      const droppedChocolates = [];
+      const MAX_DROPPED_CHOC = 12;
+
+      function createChocolatePickupMesh() {
+        const g = new THREE.Group();
+        const bar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.1, 0.24),
+          new THREE.MeshLambertMaterial({ color: 0x5d2e18 })
+        );
+        g.add(bar);
+        const wrap = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.115, 0.255),
+          new THREE.MeshLambertMaterial({ color: 0xb83044 })
+        );
+        wrap.position.x = -0.08;
+        g.add(wrap);
+        const gold = new THREE.Mesh(
+          new THREE.BoxGeometry(0.05, 0.12, 0.26),
+          new THREE.MeshLambertMaterial({ color: 0xf4c542 })
+        );
+        gold.position.x = 0.01;
+        g.add(gold);
+        return g;
+      }
+
+      function createNameplateSprite(text) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 64;
+        const cx = c.getContext('2d');
+        cx.fillStyle = 'rgba(14, 18, 28, 0.72)';
+        cx.fillRect(16, 12, 224, 40);
+        cx.strokeStyle = 'rgba(255, 224, 160, 0.75)';
+        cx.lineWidth = 3;
+        cx.strokeRect(16, 12, 224, 40);
+        cx.fillStyle = '#fff3d6';
+        cx.font = 'bold 28px sans-serif';
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText(text, 128, 33);
+
+        const tex = new THREE.CanvasTexture(c);
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+        const sp = new THREE.Sprite(mat);
+        sp.scale.set(1.75, 0.44, 1);
+        return sp;
+      }
+
+      const tomPearl = (function buildTomPearl() {
+        const tx = 30.5;
+        const tz = 32.5;
+        const ty = getTerrainHeight(Math.floor(tx), Math.floor(tz)) + 1;
+
+        const root = new THREE.Group();
+        root.position.set(tx, ty, tz);
+
+        const pantsMat = new THREE.MeshLambertMaterial({ color: 0x2c3648 });
+        const coatMat = new THREE.MeshLambertMaterial({ color: 0x6f355c });
+        const apronMat = new THREE.MeshLambertMaterial({ color: 0xf6efe2 });
+        const skinMatNpc = new THREE.MeshLambertMaterial({ color: 0xf0c2a2 });
+        const hatMat = new THREE.MeshLambertMaterial({ color: 0x4b2615 });
+        const pearlMat = new THREE.MeshLambertMaterial({ color: 0xfafafa });
+
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.68, 0.24), pantsMat);
+        legL.position.set(-0.14, 0.34, 0);
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.68, 0.24), pantsMat);
+        legR.position.set(0.14, 0.34, 0);
+        root.add(legL, legR);
+
+        const bodyGroup = new THREE.Group();
+        bodyGroup.position.set(0, 1.04, 0);
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.32), coatMat);
+        bodyGroup.add(torso);
+
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.34), apronMat);
+        apron.position.set(0, -0.04, 0.01);
+        bodyGroup.add(apron);
+
+        // Pearl emblem on chest
+        const pearlGem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.08), pearlMat);
+        pearlGem.position.set(0, 0.16, 0.18);
+        bodyGroup.add(pearlGem);
+
+        const armL = new THREE.Group();
+        armL.position.set(-0.39, 0.26, 0);
+        const armLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.64, 0.22), coatMat);
+        armLMesh.position.y = -0.26;
+        armL.add(armLMesh);
+        bodyGroup.add(armL);
+
+        const armR = new THREE.Group();
+        armR.position.set(0.39, 0.26, 0);
+        const armRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.64, 0.22), coatMat);
+        armRMesh.position.y = -0.26;
+        armR.add(armRMesh);
+
+        // Mini chocolate bar held by tom pearl
+        const heldChoc = createChocolatePickupMesh();
+        heldChoc.position.set(0, -0.54, 0.16);
+        heldChoc.rotation.x = 0.4;
+        armR.add(heldChoc);
+        bodyGroup.add(armR);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 0.56, 0);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMatNpc);
+        headGroup.add(head);
+
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b });
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04), eyeMat);
+        eyeL.position.set(-0.12, 0.04, 0.24);
+        const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04), eyeMat);
+        eyeR.position.set(0.12, 0.04, 0.24);
+        headGroup.add(eyeL, eyeR);
+
+        // Mustache + cheerful hat
+        const stache = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.05), hatMat);
+        stache.position.set(0, -0.09, 0.25);
+        headGroup.add(stache);
+
+        const hatBrim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.58), hatMat);
+        hatBrim.position.set(0, 0.24, 0);
+        const hatTop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.42), apronMat);
+        hatTop.position.set(0, 0.38, 0);
+        headGroup.add(hatBrim, hatTop);
+
+        bodyGroup.add(headGroup);
+        root.add(bodyGroup);
+
+        const nameplate = createNameplateSprite('tom pearl');
+        nameplate.position.set(0, 2.38, 0);
+        root.add(nameplate);
+
+        scene.add(root);
+
+        return {
+          root,
+          bodyGroup,
+          headGroup,
+          armL,
+          armR,
+          groundY: ty,
+          dropTimer: 1.4,
+          dropInterval: 6.0,
+          dropAnim: 0
+        };
+      })();
+
+      function spawnDroppedChocolateUnderTom() {
+        if (droppedChocolates.length >= MAX_DROPPED_CHOC) return;
+        const m = createChocolatePickupMesh();
+        // Drop directly underneath tom pearl on the ground
+        const jitterX = (Math.random() - 0.5) * 0.22;
+        const jitterZ = (Math.random() - 0.5) * 0.22;
+        const px = tomPearl.root.position.x + jitterX;
+        const pz = tomPearl.root.position.z + jitterZ;
+        const py = tomPearl.groundY + 0.14;
+        m.position.set(px, py, pz);
+        scene.add(m);
+        droppedChocolates.push({
+          mesh: m,
+          x: px,
+          y: py,
+          z: pz,
+          phase: Math.random() * Math.PI * 2
+        });
+        tomPearl.dropAnim = 0.45;
+        if (player && camera.position.distanceTo(tomPearl.root.position) < 12) {
+          playDropSound();
+        }
+      }
+
+      // Particles (hearts & chocolate crumbs)
+      const particles = [];
+      const heartMat = new THREE.MeshBasicMaterial({ color: 0xff5e96 });
+      const heartGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+      const crumbMat = new THREE.MeshBasicMaterial({ color: 0x5c2e16 });
+      const crumbGeo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+
+      function spawnHeartParticle(x, y, z) {
+        const m = new THREE.Mesh(heartGeo, heartMat);
+        m.position.set(
+          x + (Math.random() - 0.5) * 0.45,
+          y + Math.random() * 0.25,
+          z + (Math.random() - 0.5) * 0.45
+        );
+        scene.add(m);
+        particles.push({ mesh: m, life: 1.0, vx: 0, vy: 0.75 + Math.random() * 0.4, vz: 0, gravity: 0 });
+      }
+
+      function spawnChocolateCrumbs() {
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const origin = camera.position.clone().addScaledVector(forward, 0.45);
+        origin.y -= 0.15;
+        for (let i = 0; i < 4; i++) {
+          const m = new THREE.Mesh(crumbGeo, crumbMat);
+          m.position.copy(origin);
+          scene.add(m);
+          particles.push({
+            mesh: m,
+            life: 0.48,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: 0.4 + Math.random() * 0.8,
+            vz: (Math.random() - 0.5) * 1.4,
+            gravity: 4.5
+          });
+        }
+      }
+
+      // =========================================================
+      // 8. FIRST-PERSON THREE-ARM RIG & PETTING SYSTEM
+      // =========================================================
+      const armsRoot = new THREE.Group();
+      camera.add(armsRoot);
+
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xe6b89c });
+      const sleeveMat = new THREE.MeshLambertMaterial({ color: 0x3b78b8 });
+      const thirdSleeveMat = new THREE.MeshLambertMaterial({ color: 0x2f639b });
+
+      function createNormalArm(sideSign) {
+        const arm = new THREE.Group();
+        const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.34), sleeveMat);
+        sleeve.position.set(0, 0, -0.14);
+        arm.add(sleeve);
+
+        const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.34), skinMat);
+        forearm.position.set(0, 0, -0.44);
+        arm.add(forearm);
+
+        arm.position.set(sideSign * 0.52, -0.36, -0.34);
+        arm.rotation.set(0.12, sideSign * -0.12, 0);
+        return arm;
+      }
+
+      const leftArm = createNormalArm(-1);
+      const rightArm = createNormalArm(1);
+      armsRoot.add(leftArm, rightArm);
+
+      const heldItemMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.18, 0.18),
+        new THREE.MeshLambertMaterial({ map: atlasTexture })
+      );
+      heldItemMesh.position.set(-0.02, 0.04, -0.62);
+      rightArm.add(heldItemMesh);
+
+      // THIRD ARM: centered between left & right, slightly lower, slightly further back, longer & extending forward
+      const thirdArm = new THREE.Group();
+      const thirdSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.48), thirdSleeveMat);
+      thirdSleeve.position.set(0, 0, -0.24);
+      thirdArm.add(thirdSleeve);
+
+      const thirdForearm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.72), skinMat);
+      thirdForearm.position.set(0, 0, -0.82);
+      thirdArm.add(thirdForearm);
+
+      const thirdHand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.22), skinMat);
+      thirdHand.position.set(0, 0.01, -1.24);
+      thirdArm.add(thirdHand);
+
+      const THIRD_ARM_BASE_POS = new THREE.Vector3(0, -0.46, -0.10);
+      const THIRD_ARM_BASE_ROT = new THREE.Euler(0.08, 0, 0);
+      thirdArm.position.copy(THIRD_ARM_BASE_POS);
+      thirdArm.rotation.copy(THIRD_ARM_BASE_ROT);
+      armsRoot.add(thirdArm);
+
+      function updateHeldItemMesh() {
+        const slotItem = INVENTORY_ITEMS[selectedSlot];
+        if (!slotItem || slotItem.count <= 0) {
+          heldItemMesh.visible = false;
+          return;
+        }
+        heldItemMesh.visible = true;
+        if (slotItem.id === BLOCK.CHOCOLATE) {
+          heldItemMesh.scale.set(0.85, 0.34, 1.32);
+        } else {
+          heldItemMesh.scale.set(1, 1, 1);
+        }
+        const meta = BLOCK_META[slotItem.id];
+        const tile = meta.tiles.side;
+        const tx = tile % ATLAS_GRID;
+        const ty = Math.floor(tile / ATLAS_GRID);
+        const step = 1 / ATLAS_GRID;
+        const uv = heldItemMesh.geometry.attributes.uv;
+        const u0 = tx * step + 0.002;
+        const u1 = (tx + 1) * step - 0.002;
+        const v1 = 1 - ty * step - 0.002;
+        const v0 = 1 - (ty + 1) * step + 0.002;
+        for (let i = 0; i < uv.count; i += 4) {
+          uv.setXY(i, u0, v1);
+          uv.setXY(i + 1, u1, v1);
+          uv.setXY(i + 2, u0, v0);
+          uv.setXY(i + 3, u1, v0);
+        }
+        uv.needsUpdate = true;
+      }
+      updateHeldItemMesh();
+
+      // =========================================================
+      // 9. PLAYER PHYSICS, FATIGUE, DEATH & RESPAWN STATE
+      // =========================================================
+      const player = {
+        pos: SPAWN_POS.clone(),
+        vel: new THREE.Vector3(0, 0, 0),
+        yaw: 0.25,
+        pitch: -0.08,
+        onGround: false,
+        inWater: false,
+        walkBob: 0,
+        swingTimer: 0,
+        petActive: false,
+        petHold: false,
+        petTimer: 0,
+        petDuration: 0,
+        petTargetAnimal: null,
+        petHeartCooldown: 0,
+        petStreakTime: 0,
+        health: 100,
+        fatigue: 100,
+        fatigueDisplay: 100,
+        isDead: false,
+        deathTimer: 0,
+        deathModalShown: false,
+        eatAnim: {
+          active: false,
+          timer: 0,
+          duration: 0.68,
+          variant: 0,
+          crumbCount: 0
+        }
+      };
+
+      const PLAYER_RADIUS = 0.30;
+      const PLAYER_HEIGHT = 1.72;
+      const EYE_HEIGHT = 1.52;
+
+      const heartsLabelEl = document.getElementById('heartsLabel');
+      const fatigueFillEl = document.getElementById('fatigueFill');
+      const fatigueNumEl = document.getElementById('fatigueNum');
+      const vignetteEl = document.getElementById('lowFatigueVignette');
+      const deathScreenEl = document.getElementById('deathScreen');
+      const hudToastEl = document.getElementById('hudToast');
+
+      let toastTimer = 0;
+      function showToast(msg) {
+        hudToastEl.textContent = msg;
+        hudToastEl.classList.add('visible');
+        toastTimer = 1.65;
+      }
+
+      function updateStatusHUD() {
+        const heartCount = Math.ceil((player.health / 100) * 5);
+        let hs = '';
+        for (let i = 0; i < 5; i++) {
+          hs += i < heartCount ? '♥' : '♡';
+        }
+        heartsLabelEl.textContent = hs;
+
+        const pct = Math.max(0, Math.min(100, player.fatigueDisplay));
+        fatigueFillEl.style.width = pct.toFixed(1) + '%';
+        fatigueNumEl.textContent = Math.round(pct);
+
+        fatigueFillEl.classList.remove('warn', 'danger');
+        if (pct <= 25) fatigueFillEl.classList.add('danger');
+        else if (pct <= 55) fatigueFillEl.classList.add('warn');
+
+        if (player.isDead) {
+          vignetteEl.style.opacity = '0.9';
+        } else if (pct < 30) {
+          const pulse = 0.35 + Math.abs(Math.sin(performance.now() * 0.006)) * 0.4;
+          vignetteEl.style.opacity = String(pulse * (1 - pct / 30));
+        } else {
+          vignetteEl.style.opacity = '0';
+        }
+      }
+
+      function triggerDeath() {
+        if (player.isDead) return;
+        player.isDead = true;
+        player.fatigue = 0;
+        player.fatigueDisplay = 0;
+        player.health = 0;
+        player.deathTimer = 0;
+        player.deathModalShown = false;
+        player.petActive = false;
+        player.petHold = false;
+        player.petTargetAnimal = null;
+        player.eatAnim.active = false;
+        input.joyX = 0;
+        input.joyY = 0;
+        input.jumpPressed = false;
+
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          document.exitPointerLock();
+        }
+        playDeathSound();
+        updateStatusHUD();
+      }
+
+      function respawnPlayer() {
+        player.isDead = false;
+        player.deathTimer = 0;
+        player.deathModalShown = false;
+        player.health = 100;
+        player.fatigue = 100;
+        player.fatigueDisplay = 100;
+        player.petStreakTime = 0;
+        player.petActive = false;
+        player.petHold = false;
+        player.petTargetAnimal = null;
+        player.vel.set(0, 0, 0);
+
+        player.pos.copy(SPAWN_POS);
+        player.yaw = 0.25;
+        player.pitch = -0.08;
+        camera.rotation.z = 0;
+        armsRoot.position.set(0, 0, 0);
+
+        deathScreenEl.classList.remove('open');
+        playRespawnSound();
+        updateStatusHUD();
+        showToast('Respawned with full fatigue');
+      }
+
+      document.getElementById('respawnBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        ensureAudio();
+        respawnPlayer();
+      });
+
+      function isSolidAt(x, y, z) {
+        const gx = Math.floor(x);
+        const gy = Math.floor(y);
+        const gz = Math.floor(z);
+        const b = getBlock(gx, gy, gz);
+        if (b !== BLOCK.AIR && BLOCK_META[b] && BLOCK_META[b].solid) return true;
+
+        for (let i = 0; i < doors.length; i++) {
+          const d = doors[i].userData;
+          if (!d.isOpen && gx === d.gx && gz === d.gz && (gy === d.gy || gy === d.gy + 1)) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function collidesAt(px, py, pz) {
+        const xs = [px - PLAYER_RADIUS, px + PLAYER_RADIUS];
+        const zs = [pz - PLAYER_RADIUS, pz + PLAYER_RADIUS];
+        const ys = [py + 0.05, py + 0.85, py + PLAYER_HEIGHT - 0.05];
+        for (let xi = 0; xi < 2; xi++) {
+          for (let zi = 0; zi < 2; zi++) {
+            for (let yi = 0; yi < 3; yi++) {
+              if (isSolidAt(xs[xi], ys[yi], zs[zi])) return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      function movePlayerAxis(dx, dy, dz) {
+        if (dx !== 0) {
+          const nx = player.pos.x + dx;
+          if (!collidesAt(nx, player.pos.y, player.pos.z)) {
+            player.pos.x = nx;
+          } else {
+            player.vel.x = 0;
+          }
+        }
+        if (dz !== 0) {
+          const nz = player.pos.z + dz;
+          if (!collidesAt(player.pos.x, player.pos.y, nz)) {
+            player.pos.z = nz;
+          } else {
+            player.vel.z = 0;
+          }
+        }
+        if (dy !== 0) {
+          const ny = player.pos.y + dy;
+          if (!collidesAt(player.pos.x, ny, player.pos.z)) {
+            player.pos.y = ny;
+            player.onGround = false;
+          } else {
+            if (dy < 0) player.onGround = true;
+            player.vel.y = 0;
+          }
+        }
+        player.pos.x = Math.max(1.5, Math.min(WORLD_X - 1.5, player.pos.x));
+        player.pos.z = Math.max(1.5, Math.min(WORLD_Z - 1.5, player.pos.z));
+      }
+
+      // =========================================================
+      // 10. CONTROLS (TOUCH JOYSTICK, LOOK DRAG, BUTTONS, KEYBOARD)
+      // =========================================================
+      const input = {
+        joyX: 0,
+        joyY: 0,
+        keys: {},
+        jumpPressed: false,
+        lookTouchId: null,
+        lastLookX: 0,
+        lastLookY: 0,
+        joyTouchId: null
+      };
+
+      const joystickZone = document.getElementById('joystickZone');
+      const joystickBase = document.getElementById('joystickBase');
+      const joystickKnob = document.getElementById('joystickKnob');
+
+      function updateJoystickFromTouch(clientX, clientY) {
+        if (player.isDead) return;
+        const rect = joystickBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.42;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        input.joyX = dx / maxR;
+        input.joyY = -dy / maxR;
+        joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      }
+
+      function resetJoystick() {
+        input.joyTouchId = null;
+        input.joyX = 0;
+        input.joyY = 0;
+        joystickKnob.style.transform = 'translate(-50%, -50%)';
+      }
+
+      joystickZone.addEventListener('touchstart', (e) => {
+        ensureAudio();
+        if (player.isDead) return;
+        for (const t of e.changedTouches) {
+          if (input.joyTouchId === null) {
+            input.joyTouchId = t.identifier;
+            updateJoystickFromTouch(t.clientX, t.clientY);
+          }
+        }
+        e.preventDefault();
+      }, { passive: false });
+
+      window.addEventListener('touchmove', (e) => {
+        if (player.isDead) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === input.joyTouchId) {
+            updateJoystickFromTouch(t.clientX, t.clientY);
+          } else if (t.identifier === input.lookTouchId) {
+            const dx = t.clientX - input.lastLookX;
+            const dy = t.clientY - input.lastLookY;
+            input.lastLookX = t.clientX;
+            input.lastLookY = t.clientY;
+            player.yaw -= dx * 0.0046;
+            player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * 0.0046));
+          }
+        }
+      }, { passive: false });
+
+      window.addEventListener('touchend', (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === input.joyTouchId) resetJoystick();
+          if (t.identifier === input.lookTouchId) input.lookTouchId = null;
+        }
+      });
+
+      window.addEventListener('touchcancel', (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === input.joyTouchId) resetJoystick();
+          if (t.identifier === input.lookTouchId) input.lookTouchId = null;
+        }
+      });
+
+      canvas.addEventListener('touchstart', (e) => {
+        ensureAudio();
+        if (player.isDead) return;
+        for (const t of e.changedTouches) {
+          if (input.lookTouchId === null && t.identifier !== input.joyTouchId) {
+            input.lookTouchId = t.identifier;
+            input.lastLookX = t.clientX;
+            input.lastLookY = t.clientY;
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('click', () => {
+        ensureAudio();
+        if (player.isDead) return;
+        if (document.pointerLockElement !== canvas && !('ontouchstart' in window && window.innerWidth < 900)) {
+          canvas.requestPointerLock && canvas.requestPointerLock();
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (player.isDead) return;
+        if (document.pointerLockElement === canvas) {
+          player.yaw -= e.movementX * 0.0023;
+          player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0023));
+        }
+      });
+
+      window.addEventListener('mousedown', (e) => {
+        if (player.isDead) return;
+        if (document.pointerLockElement !== canvas) return;
+        if (e.button === 0) actionBreak();
+        else if (e.button === 2) actionPlace();
+      });
+
+      window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      window.addEventListener('keydown', (e) => {
+        if (player.isDead) {
+          if (e.code === 'Enter' || e.code === 'Space') respawnPlayer();
+          return;
+        }
+        input.keys[e.code] = true;
+        if (e.code === 'Space') input.jumpPressed = true;
+        if (e.code === 'KeyE') actionUse();
+        if (e.code === 'KeyP' || e.code === 'KeyF') startPetting(true);
+        if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+          const idxSlot = parseInt(e.code.replace('Digit', ''), 10) - 1;
+          if (idxSlot < hotbarCount) selectSlot(idxSlot);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        input.keys[e.code] = false;
+        if (e.code === 'Space') input.jumpPressed = false;
+        if (e.code === 'KeyP' || e.code === 'KeyF') player.petHold = false;
+      });
+
+      // =========================================================
+      // 11. RAYCASTING (BLOCKS, DOORS, WINDOWS, ANIMALS)
+      // =========================================================
+      const raycaster = new THREE.Raycaster();
+      const centerNDC = new THREE.Vector2(0, 0);
+
+      let hoveredBlock = null;
+      let hoveredInteract = null;
+      let hoveredAnimal = null;
+
+      function raycastVoxel(maxDist = 5.2) {
+        const origin = camera.getWorldPosition(new THREE.Vector3());
+        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+
+        let x = Math.floor(origin.x);
+        let y = Math.floor(origin.y);
+        let z = Math.floor(origin.z);
+
+        const stepX = dir.x >= 0 ? 1 : -1;
+        const stepY = dir.y >= 0 ? 1 : -1;
+        const stepZ = dir.z >= 0 ? 1 : -1;
+
+        const tDeltaX = dir.x === 0 ? 1e9 : Math.abs(1 / dir.x);
+        const tDeltaY = dir.y === 0 ? 1e9 : Math.abs(1 / dir.y);
+        const tDeltaZ = dir.z === 0 ? 1e9 : Math.abs(1 / dir.z);
+
+        let tMaxX = dir.x === 0 ? 1e9 : ((dir.x > 0 ? (x + 1 - origin.x) : (origin.x - x)) * tDeltaX);
+        let tMaxY = dir.y === 0 ? 1e9 : ((dir.y > 0 ? (y + 1 - origin.y) : (origin.y - y)) * tDeltaY);
+        let tMaxZ = dir.z === 0 ? 1e9 : ((dir.z > 0 ? (z + 1 - origin.z) : (origin.z - z)) * tDeltaZ);
+
+        let nx = 0, ny = 0, nz = 0;
+        let dist = 0;
+
+        while (dist <= maxDist) {
+          if (inBounds(x, y, z)) {
+            const b = getBlock(x, y, z);
+            if (b !== BLOCK.AIR && b !== BLOCK.WATER) {
+              return { x, y, z, nx, ny, nz, id: b, dist };
+            }
+          }
+          if (tMaxX < tMaxY) {
+            if (tMaxX < tMaxZ) {
+              dist = tMaxX;
+              x += stepX;
+              tMaxX += tDeltaX;
+              nx = -stepX; ny = 0; nz = 0;
+            } else {
+              dist = tMaxZ;
+              z += stepZ;
+              tMaxZ += tDeltaZ;
+              nx = 0; ny = 0; nz = -stepZ;
+            }
+          } else {
+            if (tMaxY < tMaxZ) {
+              dist = tMaxY;
+              y += stepY;
+              tMaxY += tDeltaY;
+              nx = 0; ny = -stepY; nz = 0;
+            } else {
+              dist = tMaxZ;
+              z += stepZ;
+              tMaxZ += tDeltaZ;
+              nx = 0; ny = 0; nz = -stepZ;
+            }
+          }
+        }
+        return null;
+      }
+
+      const crosshairEl = document.getElementById('crosshair');
+      const targetBannerEl = document.getElementById('targetBanner');
+      const useBtnEl = document.getElementById('useBtn');
+      const petBtnEl = document.getElementById('petBtn');
+
+      function updateTargeting() {
+        animals.forEach((a) => { a.isHovered = false; });
+
+        if (player.isDead) {
+          highlightMesh.visible = false;
+          targetBannerEl.classList.remove('visible');
+          return;
+        }
+
+        raycaster.setFromCamera(centerNDC, camera);
+
+        hoveredAnimal = null;
+        const animalHits = raycaster.intersectObjects(animalHitMeshes, false);
+        if (animalHits.length > 0 && animalHits[0].distance <= 6.0) {
+          hoveredAnimal = animalHits[0].object.userData.animal;
+          hoveredAnimal.isHovered = true;
+        }
+
+        hoveredInteract = null;
+        const intHits = raycaster.intersectObjects(interactiveMeshes, false);
+        if (intHits.length > 0 && intHits[0].distance <= 4.6) {
+          hoveredInteract = intHits[0].object.userData.interactParent;
+        }
+
+        hoveredBlock = raycastVoxel(5.2);
+        if (hoveredBlock && (!hoveredAnimal || hoveredBlock.dist < 4.5)) {
+          highlightMesh.visible = true;
+          highlightMesh.position.set(hoveredBlock.x + 0.5, hoveredBlock.y + 0.5, hoveredBlock.z + 0.5);
+        } else {
+          highlightMesh.visible = false;
+        }
+
+        crosshairEl.classList.remove('animal-target', 'interact-target');
+        useBtnEl.classList.remove('ready');
+        petBtnEl.classList.remove('ready');
+
+        const selectedItem = INVENTORY_ITEMS[selectedSlot];
+        const holdingChocolate = selectedItem && selectedItem.id === BLOCK.CHOCOLATE && selectedItem.count > 0;
+
+        if (hoveredAnimal) {
+          crosshairEl.classList.add('animal-target');
+          const distToAnimal = camera.position.distanceTo(hoveredAnimal.root.position);
+          if (distToAnimal <= 4.6) {
+            petBtnEl.classList.add('ready');
+            targetBannerEl.textContent = hoveredAnimal.labelName + ' - Ready to pet under chin';
+          } else {
+            targetBannerEl.textContent = hoveredAnimal.labelName + ' - Move closer to pet';
+          }
+          targetBannerEl.classList.add('visible');
+        } else if (hoveredInteract) {
+          crosshairEl.classList.add('interact-target');
+          useBtnEl.classList.add('ready');
+          const u = hoveredInteract.userData;
+          if (u.kind === 'door') {
+            targetBannerEl.textContent = u.isOpen ? 'Tap Use to close door' : 'Tap Use to open door';
+          } else {
+            targetBannerEl.textContent = u.isOpen ? 'Tap Use to close window' : 'Tap Use to open window';
+          }
+          targetBannerEl.classList.add('visible');
+        } else if (holdingChocolate) {
+          useBtnEl.classList.add('ready');
+          targetBannerEl.textContent = 'Tap Use or Place to eat Chocolate';
+          targetBannerEl.classList.add('visible');
+        } else {
+          targetBannerEl.classList.remove('visible');
+        }
+      }
+
+      // =========================================================
+      // 12. ACTIONS: BREAK, PLACE, USE, EAT CHOCOLATE, PETTING
+      // =========================================================
+      function addInventoryItem(blockId, qty = 1) {
+        const existing = INVENTORY_ITEMS.find((it) => it.id === blockId);
+        if (existing) {
+          existing.count += qty;
+        } else {
+          INVENTORY_ITEMS.push({ id: blockId, count: qty });
+        }
+        renderHotbar();
+        renderInventoryGrid();
+        updateHeldItemMesh();
+      }
+
+      let eatVariantCounter = 0;
+      function consumeChocolate(invIndex = null) {
+        if (player.isDead) return false;
+        let item = null;
+        if (invIndex !== null) {
+          item = INVENTORY_ITEMS[invIndex];
+        } else {
+          const sel = INVENTORY_ITEMS[selectedSlot];
+          if (sel && sel.id === BLOCK.CHOCOLATE && sel.count > 0) item = sel;
+          else item = INVENTORY_ITEMS.find((it) => it.id === BLOCK.CHOCOLATE && it.count > 0);
+        }
+
+        if (!item || item.id !== BLOCK.CHOCOLATE || item.count <= 0) {
+          showToast('No Chocolate left');
+          return false;
+        }
+
+        item.count -= 1;
+        const restoreAmount = 48;
+        player.fatigue = Math.min(100, player.fatigue + restoreAmount);
+        player.petStreakTime = 0;
+
+        // Trigger one of 3 distinct eating animations + sounds
+        const variant = eatVariantCounter % 3;
+        eatVariantCounter += 1;
+        player.eatAnim.active = true;
+        player.eatAnim.timer = 0;
+        player.eatAnim.variant = variant;
+        player.eatAnim.crumbCount = 0;
+
+        playChocolateEatSound(variant);
+        spawnChocolateCrumbs();
+        showToast('Ate Chocolate +48 Fatigue');
+
+        renderHotbar();
+        renderInventoryGrid();
+        updateHeldItemMesh();
+        return true;
+      }
+
+      function actionBreak() {
+        ensureAudio();
+        if (player.isDead) return;
+        if (!hoveredBlock) return;
+        if (hoveredBlock.y <= 0) return;
+        const { x, y, z, id } = hoveredBlock;
+
+        player.swingTimer = 0.22;
+        if (id === BLOCK.TORCH) {
+          removeTorchVisual(x, y, z);
+        }
+        setBlockAndRebuild(x, y, z, BLOCK.AIR);
+        addInventoryItem(id, 1);
+        playBreakSound();
+      }
+
+      function actionPlace() {
+        ensureAudio();
+        if (player.isDead) return;
+        const item = INVENTORY_ITEMS[selectedSlot];
+        if (!item || item.count <= 0) return;
+
+        // If holding edible item (Chocolate), consume it directly
+        if (BLOCK_META[item.id].edible) {
+          consumeChocolate(selectedSlot);
+          return;
+        }
+
+        if (!hoveredBlock) return;
+        const px = hoveredBlock.x + hoveredBlock.nx;
+        const py = hoveredBlock.y + hoveredBlock.ny;
+        const pz = hoveredBlock.z + hoveredBlock.nz;
+        if (!inBounds(px, py, pz)) return;
+
+        const existing = getBlock(px, py, pz);
+        if (existing !== BLOCK.AIR && existing !== BLOCK.WATER) return;
+
+        if (BLOCK_META[item.id].solid) {
+          const minX = px, maxX = px + 1;
+          const minY = py, maxY = py + 1;
+          const minZ = pz, maxZ = pz + 1;
+          const pMinX = player.pos.x - PLAYER_RADIUS, pMaxX = player.pos.x + PLAYER_RADIUS;
+          const pMinY = player.pos.y, pMaxY = player.pos.y + PLAYER_HEIGHT;
+          const pMinZ = player.pos.z - PLAYER_RADIUS, pMaxZ = player.pos.z + PLAYER_RADIUS;
+          if (pMaxX > minX && pMinX < maxX && pMaxY > minY && pMinY < maxY && pMaxZ > minZ && pMinZ < maxZ) {
+            return;
+          }
+        }
+
+        player.swingTimer = 0.22;
+        setBlockAndRebuild(px, py, pz, item.id);
+        if (item.id === BLOCK.TORCH) {
+          addTorchVisual(px, py, pz);
+        }
+
+        item.count -= 1;
+        renderHotbar();
+        renderInventoryGrid();
+        updateHeldItemMesh();
+        playPlaceSound();
+      }
+
+      function actionUse() {
+        ensureAudio();
+        if (player.isDead) return;
+
+        if (hoveredInteract) {
+          const u = hoveredInteract.userData;
+          u.isOpen = !u.isOpen;
+          u.targetAngle = u.isOpen ? Math.PI * 0.46 : 0;
+          player.swingTimer = 0.18;
+          playDoorSound(u.isOpen);
+          return;
+        }
+
+        const item = INVENTORY_ITEMS[selectedSlot];
+        if (item && BLOCK_META[item.id].edible && item.count > 0) {
+          consumeChocolate(selectedSlot);
+        }
+      }
+
+      function startPetting(isHold) {
+        ensureAudio();
+        if (player.isDead) return;
+        if (!hoveredAnimal) return;
+        const dist = camera.position.distanceTo(hoveredAnimal.root.position);
+        if (dist > 4.6) return;
+
+        player.petHold = isHold;
+        player.petActive = true;
+        player.petDuration = 1.5;
+        player.petTargetAnimal = hoveredAnimal;
+        hoveredAnimal.isBeingPetted = true;
+        playPetSound();
+        playAnimalSound(hoveredAnimal.species);
+      }
+
+      document.getElementById('jumpBtn').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        ensureAudio();
+        if (!player.isDead) input.jumpPressed = true;
+      }, { passive: false });
+      document.getElementById('jumpBtn').addEventListener('touchend', () => { input.jumpPressed = false; });
+      document.getElementById('jumpBtn').addEventListener('mousedown', () => { if (!player.isDead) input.jumpPressed = true; });
+      document.getElementById('jumpBtn').addEventListener('mouseup', () => { input.jumpPressed = false; });
+
+      document.getElementById('breakBtn').addEventListener('click', (e) => { e.stopPropagation(); actionBreak(); });
+      document.getElementById('placeBtn').addEventListener('click', (e) => { e.stopPropagation(); actionPlace(); });
+      document.getElementById('useBtn').addEventListener('click', (e) => { e.stopPropagation(); actionUse(); });
+
+      petBtnEl.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startPetting(true);
+      }, { passive: false });
+      petBtnEl.addEventListener('touchend', () => { player.petHold = false; });
+      petBtnEl.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        startPetting(true);
+      });
+      petBtnEl.addEventListener('mouseup', () => { player.petHold = false; });
+
+      // =========================================================
+      // 13. HOTBAR & INVENTORY UI
+      // =========================================================
+      const hotbarEl = document.getElementById('hotbar');
+      const invGridEl = document.getElementById('invGrid');
+      const bagModalEl = document.getElementById('bagModal');
+      const helpModalEl = document.getElementById('helpModal');
+
+      function selectSlot(i) {
+        if (i === selectedSlot) {
+          const cur = INVENTORY_ITEMS[i];
+          if (cur && BLOCK_META[cur.id].edible && cur.count > 0) {
+            consumeChocolate(i);
+            return;
+          }
+        }
+        selectedSlot = i;
+        renderHotbar();
+        renderInventoryGrid();
+        updateHeldItemMesh();
+      }
+
+      function renderHotbar() {
+        hotbarEl.innerHTML = '';
+        const count = Math.min(hotbarCount, INVENTORY_ITEMS.length);
+        for (let i = 0; i < count; i++) {
+          const item = INVENTORY_ITEMS[i];
+          const meta = BLOCK_META[item.id];
+          const slot = document.createElement('div');
+          slot.className = 'hotbar-slot' + (i === selectedSlot ? ' active' : '');
+          const img = document.createElement('img');
+          img.className = 'slot-icon';
+          img.src = getTileIconURL(meta.tiles.side);
+          img.alt = meta.name;
+
+          const qty = document.createElement('span');
+          qty.className = 'slot-count';
+          qty.textContent = item.count;
+
+          slot.appendChild(img);
+          slot.appendChild(qty);
+          slot.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectSlot(i);
+          });
+          hotbarEl.appendChild(slot);
+        }
+      }
+
+      function renderInventoryGrid() {
+        invGridEl.innerHTML = '';
+        INVENTORY_ITEMS.forEach((item, idxItem) => {
+          const meta = BLOCK_META[item.id];
+          const card = document.createElement('div');
+          card.className = 'inv-item' + (idxItem === selectedSlot ? ' selected' : '');
+
+          const img = document.createElement('img');
+          img.className = 'slot-icon';
+          img.src = getTileIconURL(meta.tiles.side);
+          img.alt = meta.name;
+
+          const name = document.createElement('div');
+          name.className = 'inv-name';
+          name.textContent = meta.name;
+
+          const qty = document.createElement('div');
+          qty.className = 'inv-qty';
+          qty.textContent = 'Qty ' + item.count;
+
+          card.appendChild(img);
+          card.appendChild(name);
+          card.appendChild(qty);
+
+          if (meta.edible) {
+            const eatBtn = document.createElement('button');
+            eatBtn.className = 'eat-inline-btn';
+            eatBtn.textContent = 'Eat';
+            eatBtn.disabled = item.count <= 0 || player.isDead;
+            eatBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              ensureAudio();
+              consumeChocolate(idxItem);
+            });
+            card.appendChild(eatBtn);
+          }
+
+          card.addEventListener('click', () => {
+            if (idxItem >= hotbarCount) {
+              const tmp = INVENTORY_ITEMS[selectedSlot];
+              INVENTORY_ITEMS[selectedSlot] = INVENTORY_ITEMS[idxItem];
+              INVENTORY_ITEMS[idxItem] = tmp;
+            } else {
+              selectedSlot = idxItem;
+            }
+            renderHotbar();
+            renderInventoryGrid();
+            updateHeldItemMesh();
+            bagModalEl.classList.remove('open');
+          });
+          invGridEl.appendChild(card);
+        });
+      }
+
+      renderHotbar();
+      renderInventoryGrid();
+
+      document.getElementById('bagBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        renderInventoryGrid();
+        bagModalEl.classList.add('open');
+      });
+      document.getElementById('closeBagBtn').addEventListener('click', () => bagModalEl.classList.remove('open'));
+      document.getElementById('helpBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        helpModalEl.classList.add('open');
+      });
+      document.getElementById('closeHelpBtn').addEventListener('click', () => helpModalEl.classList.remove('open'));
+
+      const soundBtnEl = document.getElementById('soundBtn');
+      soundBtnEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        soundEnabled = !soundEnabled;
+        soundBtnEl.textContent = soundEnabled ? 'Sound On' : 'Sound Off';
+        if (soundEnabled) ensureAudio();
+      });
+
+      // =========================================================
+      // 14. MAIN SIMULATION & RENDER LOOP
+      // =========================================================
+      let worldTime = 0.28;
+      let dayNumber = 1;
+      const DAY_LENGTH_SECONDS = 150;
+      const timeLabelEl = document.getElementById('timeLabel');
+
+      const dayColor = new THREE.Color(0x88c8ff);
+      const sunsetColor = new THREE.Color(0xff9058);
+      const nightColor = new THREE.Color(0x0c1428);
+      const skyColorCur = new THREE.Color();
+
+      function updateDayNight(dt, elapsed) {
+        worldTime += dt / DAY_LENGTH_SECONDS;
+        if (worldTime >= 1) {
+          worldTime -= 1;
+          dayNumber += 1;
+        }
+
+        const sunAngle = (worldTime - 0.25) * Math.PI * 2;
+        const sunY = Math.sin(sunAngle);
+        const sunX = Math.cos(sunAngle);
+
+        skyGroup.position.copy(player.pos);
+        sunMesh.position.set(sunX * 85, sunY * 85, -24);
+        moonMesh.position.set(-sunX * 85, -sunY * 85, 24);
+        sunLight.position.set(sunX * 40, Math.max(8, sunY * 45), -14);
+
+        const daylight = Math.max(0, Math.min(1, (sunY + 0.18) / 0.55));
+        const duskFactor = Math.max(0, 1 - Math.abs(sunY) / 0.28);
+
+        if (sunY >= 0) {
+          skyColorCur.copy(dayColor).lerp(sunsetColor, duskFactor * 0.65);
+        } else {
+          skyColorCur.copy(nightColor).lerp(sunsetColor, duskFactor * 0.55);
+        }
+
+        scene.background.copy(skyColorCur);
+        scene.fog.color.copy(skyColorCur);
+
+        sunLight.intensity = 0.08 + daylight * 0.92;
+        sunLight.color.setHex(0xfff6dc).lerp(sunsetColor, duskFactor * 0.45);
+        hemiLight.intensity = 0.22 + daylight * 0.65;
+        starMat.opacity = Math.max(0, (0.22 - sunY) * 1.8);
+
+        let phaseName = 'Night';
+        if (worldTime >= 0.20 && worldTime < 0.34) phaseName = 'Morning';
+        else if (worldTime >= 0.34 && worldTime < 0.66) phaseName = 'Day';
+        else if (worldTime >= 0.66 && worldTime < 0.80) phaseName = 'Sunset';
+        timeLabelEl.textContent = 'Day ' + dayNumber + ' - ' + phaseName;
+
+        const sortedTorches = torches
+          .map((t) => ({
+            t,
+            d2: (t.gx + 0.5 - player.pos.x) ** 2 + (t.gy - player.pos.y) ** 2 + (t.gz + 0.5 - player.pos.z) ** 2
+          }))
+          .sort((a, b) => a.d2 - b.d2);
+
+        for (let i = 0; i < MAX_TORCH_LIGHTS; i++) {
+          const pl = torchLightPool[i];
+          if (i < sortedTorches.length && sortedTorches[i].d2 < 900) {
+            const tr = sortedTorches[i].t;
+            const flicker = 0.92 + Math.sin(elapsed * 11 + tr.phase) * 0.08 + Math.sin(elapsed * 23 + tr.phase) * 0.05;
+            pl.position.set(tr.gx + 0.5, tr.gy + 0.82, tr.gz + 0.5);
+            pl.intensity = (1.15 + (1 - daylight) * 0.65) * flicker;
+            tr.flame.scale.set(1, 0.85 + flicker * 0.25, 1);
+          } else {
+            pl.intensity = 0;
+          }
+        }
+      }
+
+      function updateInteractiveObjects(dt) {
+        for (let i = 0; i < doors.length; i++) {
+          const d = doors[i];
+          const u = d.userData;
+          u.angle += (u.targetAngle - u.angle) * Math.min(1, dt * 10);
+          d.rotation.y = u.baseRotY + u.angle;
+        }
+        for (let i = 0; i < windowsList.length; i++) {
+          const w = windowsList[i];
+          const u = w.userData;
+          u.angle += (u.targetAngle - u.angle) * Math.min(1, dt * 10);
+          w.rotation.y = u.baseRotY + u.angle;
+        }
+      }
+
+      function updateTomPearlAndChocolates(dt, elapsed) {
+        // Tom Pearl always lives peacefully and keeps producing chocolate even if player dies/respawns
+        tomPearl.dropTimer -= dt;
+        if (tomPearl.dropTimer <= 0) {
+          spawnDroppedChocolateUnderTom();
+          tomPearl.dropTimer = tomPearl.dropInterval;
+        }
+
+        // Idle animations for tom pearl
+        tomPearl.bodyGroup.position.y = 1.04 + Math.sin(elapsed * 2.4) * 0.025;
+        tomPearl.armL.rotation.x = Math.sin(elapsed * 2.0) * 0.14;
+        if (tomPearl.dropAnim > 0) {
+          tomPearl.dropAnim = Math.max(0, tomPearl.dropAnim - dt);
+          tomPearl.armR.rotation.x = -0.55 - Math.sin((tomPearl.dropAnim / 0.45) * Math.PI) * 0.55;
+        } else {
+          tomPearl.armR.rotation.x = -0.25 + Math.cos(elapsed * 2.0) * 0.12;
+        }
+
+        // Gently face player when nearby, else look peacefully around the meadow
+        const dx = player.pos.x - tomPearl.root.position.x;
+        const dz = player.pos.z - tomPearl.root.position.z;
+        const distSq = dx * dx + dz * dz;
+        if (!player.isDead && distSq < 49) {
+          const targetYaw = Math.atan2(dx, dz);
+          tomPearl.root.rotation.y += (targetYaw - tomPearl.root.rotation.y) * Math.min(1, dt * 4);
+          tomPearl.headGroup.rotation.y = Math.sin(elapsed * 1.5) * 0.12;
+        } else {
+          tomPearl.headGroup.rotation.y = Math.sin(elapsed * 0.9) * 0.32;
+        }
+
+        // Animate dropped chocolate items and allow player pickup on approach
+        for (let i = droppedChocolates.length - 1; i >= 0; i--) {
+          const ch = droppedChocolates[i];
+          ch.mesh.rotation.y = elapsed * 1.8 + ch.phase;
+          ch.mesh.position.y = ch.y + Math.sin(elapsed * 3.2 + ch.phase) * 0.05;
+
+          if (!player.isDead) {
+            const pdx = player.pos.x - ch.x;
+            const pdy = (player.pos.y + 0.7) - ch.y;
+            const pdz = player.pos.z - ch.z;
+            if (pdx * pdx + pdz * pdz < 2.6 && Math.abs(pdy) < 2.2) {
+              scene.remove(ch.mesh);
+              droppedChocolates.splice(i, 1);
+              addInventoryItem(BLOCK.CHOCOLATE, 1);
+              playPickupSound();
+              showToast('Picked up Chocolate');
+            }
+          }
+        }
+      }
+
+      function updateAnimals(dt) {
+        for (let i = 0; i < animals.length; i++) {
+          const a = animals[i];
+          if (a.soundCooldown > 0) a.soundCooldown -= dt;
+
+          const frozen = a.isHovered || a.isBeingPetted;
+          if (frozen) {
+            a.legs.forEach((leg) => { leg.rotation.x *= 0.8; });
+            if (a.isBeingPetted) {
+              a.headGroup.rotation.x = Math.sin(performance.now() * 0.008) * 0.08;
+            } else {
+              a.headGroup.rotation.x *= 0.85;
+            }
+            continue;
+          }
+
+          a.headGroup.rotation.x *= 0.9;
+
+          if (a.pauseTimer > 0) {
+            a.pauseTimer -= dt;
+            a.legs.forEach((leg) => { leg.rotation.x *= 0.85; });
+            continue;
+          }
+
+          a.walkTimer -= dt;
+          if (a.walkTimer <= 0) {
+            if (Math.random() < 0.45) {
+              a.pauseTimer = 1.2 + Math.random() * 2.5;
+            }
+            a.dirAngle += (Math.random() - 0.5) * 2.4;
+            a.walkTimer = 1.8 + Math.random() * 3.2;
+          }
+
+          const speed = 1.15;
+          const vx = Math.sin(a.dirAngle) * speed * dt;
+          const vz = Math.cos(a.dirAngle) * speed * dt;
+          const nx = a.root.position.x + vx;
+          const nz = a.root.position.z + vz;
+
+          const gx = Math.floor(nx);
+          const gz = Math.floor(nz);
+          let canMove = gx > 3 && gx < WORLD_X - 3 && gz > 3 && gz < WORLD_Z - 3;
+
+          if (canMove) {
+            let curY = Math.floor(a.root.position.y);
+            let groundY = -1;
+            for (let y = curY + 1; y >= Math.max(1, curY - 2); y--) {
+              const b = getBlock(gx, y, gz);
+              const above = getBlock(gx, y + 1, gz);
+              if (b !== BLOCK.AIR && b !== BLOCK.WATER && BLOCK_META[b] && BLOCK_META[b].solid && above === BLOCK.AIR) {
+                groundY = y + 1;
+                break;
+              }
+            }
+            if (groundY === -1 || getBlock(gx, groundY - 1, gz) === BLOCK.WATER || groundY <= WATER_LEVEL) {
+              canMove = false;
+            } else {
+              a.root.position.x = nx;
+              a.root.position.z = nz;
+              a.root.position.y += (groundY - a.root.position.y) * Math.min(1, dt * 10);
+              a.root.rotation.y = a.dirAngle;
+              a.walkPhase += dt * 7.5;
+              const swing = Math.sin(a.walkPhase) * 0.45;
+              a.legs[0].rotation.x = swing;
+              a.legs[1].rotation.x = -swing;
+              a.legs[2].rotation.x = -swing;
+              a.legs[3].rotation.x = swing;
+            }
+          }
+
+          if (!canMove) {
+            a.dirAngle += Math.PI * 0.65 + Math.random() * 0.6;
+          }
+        }
+      }
+
+      function updateParticles(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          p.vy -= p.gravity * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.y += dt * 3;
+          p.mesh.scale.setScalar(Math.max(0.01, p.life));
+          if (p.life <= 0) {
+            scene.remove(p.mesh);
+            particles.splice(i, 1);
+          }
+        }
+      }
+
+      function updatePlayerAndCamera(dt) {
+        if (toastTimer > 0) {
+          toastTimer -= dt;
+          if (toastTimer <= 0) hudToastEl.classList.remove('visible');
+        }
+
+        // Smooth visual fatigue bar refill / drain animation
+        player.fatigueDisplay += (player.fatigue - player.fatigueDisplay) * Math.min(1, dt * 12);
+
+        // Handle Death Collapse Animation
+        if (player.isDead) {
+          animals.forEach((a) => { a.isBeingPetted = false; });
+          player.deathTimer += dt;
+          const t = Math.min(1, player.deathTimer / 0.85);
+          const ease = 1 - Math.pow(1 - t, 3);
+
+          const collapsedEyeY = EYE_HEIGHT * (1 - ease) + 0.24 * ease;
+          camera.position.set(player.pos.x, player.pos.y + collapsedEyeY, player.pos.z);
+          camera.rotation.order = 'YXZ';
+          camera.rotation.y = player.yaw;
+          camera.rotation.x = player.pitch + ease * 0.22;
+          camera.rotation.z = ease * 1.15;
+
+          armsRoot.position.y = -ease * 0.85;
+          thirdArm.position.copy(THIRD_ARM_BASE_POS);
+          thirdArm.rotation.copy(THIRD_ARM_BASE_ROT);
+
+          if (player.deathTimer >= 0.65 && !player.deathModalShown) {
+            player.deathModalShown = true;
+            deathScreenEl.classList.add('open');
+          }
+          updateStatusHUD();
+          return;
+        }
+
+        // Living player movement
+        let moveF = input.joyY;
+        let moveR = input.joyX;
+        if (input.keys['KeyW'] || input.keys['ArrowUp']) moveF += 1;
+        if (input.keys['KeyS'] || input.keys['ArrowDown']) moveF -= 1;
+        if (input.keys['KeyD'] || input.keys['ArrowRight']) moveR += 1;
+        if (input.keys['KeyA'] || input.keys['ArrowLeft']) moveR -= 1;
+
+        const len = Math.hypot(moveF, moveR);
+        if (len > 1) {
+          moveF /= len;
+          moveR /= len;
+        }
+
+        const forwardX = -Math.sin(player.yaw);
+        const forwardZ = -Math.cos(player.yaw);
+        const rightX = Math.cos(player.yaw);
+        const rightZ = -Math.sin(player.yaw);
+
+        const bodyBlock = getBlock(
+          Math.floor(player.pos.x),
+          Math.floor(player.pos.y + 0.4),
+          Math.floor(player.pos.z)
+        );
+        player.inWater = (bodyBlock === BLOCK.WATER);
+
+        const moveSpeed = player.inWater ? 3.2 : 5.2;
+        const targetVX = (forwardX * moveF + rightX * moveR) * moveSpeed;
+        const targetVZ = (forwardZ * moveF + rightZ * moveR) * moveSpeed;
+
+        player.vel.x += (targetVX - player.vel.x) * Math.min(1, dt * 14);
+        player.vel.z += (targetVZ - player.vel.z) * Math.min(1, dt * 14);
+
+        if (player.inWater) {
+          player.vel.y -= 9.5 * dt;
+          if (input.jumpPressed) player.vel.y = 3.8;
+          player.vel.y = Math.max(-2.6, Math.min(4.2, player.vel.y));
+        } else {
+          player.vel.y -= 22.0 * dt;
+          if (input.jumpPressed && player.onGround) {
+            player.vel.y = 7.6;
+            player.onGround = false;
+          }
+        }
+
+        movePlayerAxis(player.vel.x * dt, player.vel.y * dt, player.vel.z * dt);
+
+        // Petting, Body Rock & Accelerating Fatigue Drain
+        animals.forEach((a) => { a.isBeingPetted = false; });
+
+        let bodyRockForward = 0;
+        let bodyRockPitch = 0;
+
+        if (player.petActive) {
+          if (player.petHold) {
+            player.petDuration = Math.max(player.petDuration, 0.25);
+          } else {
+            player.petDuration -= dt;
+          }
+
+          if (
+            player.petDuration <= 0 ||
+            !player.petTargetAnimal ||
+            camera.position.distanceTo(player.petTargetAnimal.root.position) > 5.0
+          ) {
+            player.petActive = false;
+            player.petTargetAnimal = null;
+          } else {
+            player.petTargetAnimal.isBeingPetted = true;
+            player.petTimer += dt;
+            player.petStreakTime += dt;
+
+            // Accelerating fatigue drain: the longer the player pets, the faster it drops toward zero
+            const drainRate = 5.5 + player.petStreakTime * 5.2 + Math.pow(player.petStreakTime, 1.45) * 1.6;
+            player.fatigue = Math.max(0, player.fatigue - drainRate * dt);
+
+            if (player.fatigue <= 0) {
+              triggerDeath();
+              return;
+            }
+
+            const rockWave = Math.sin(player.petTimer * 8.5);
+            bodyRockForward = rockWave * 0.24;
+            bodyRockPitch = rockWave * 0.032;
+
+            player.petHeartCooldown -= dt;
+            if (player.petHeartCooldown <= 0) {
+              player.petHeartCooldown = 0.26;
+              const ap = player.petTargetAnimal.root.position;
+              spawnHeartParticle(ap.x, ap.y + player.petTargetAnimal.chinOffsetY + 0.35, ap.z);
+            }
+          }
+        } else {
+          // Gentle cooldown on acceleration if player rests without petting
+          player.petStreakTime = Math.max(0, player.petStreakTime - dt * 0.35);
+        }
+
+        const horizSpeed = Math.hypot(player.vel.x, player.vel.z);
+        if (horizSpeed > 0.3 && player.onGround && !player.petActive) {
+          player.walkBob += dt * horizSpeed * 2.1;
+        }
+
+        const walkBobY = Math.sin(player.walkBob) * 0.045 * Math.min(1, horizSpeed / 4);
+        const walkBobX = Math.cos(player.walkBob * 0.5) * 0.025 * Math.min(1, horizSpeed / 4);
+
+        // Chocolate eating animations (3 distinct variants)
+        let eatCamPitch = 0;
+        let eatCamRoll = 0;
+        let eatCamY = 0;
+
+        if (player.eatAnim.active) {
+          player.eatAnim.timer += dt;
+          const et = player.eatAnim.timer / player.eatAnim.duration;
+          if (et >= 1) {
+            player.eatAnim.active = false;
+            rightArm.position.set(0.52, -0.36, -0.34);
+            rightArm.rotation.set(0.12, -0.12, 0);
+          } else {
+            const v = player.eatAnim.variant;
+            const env = Math.sin(et * Math.PI);
+            if (v === 0) {
+              // Variant 0: Three crisp chomps
+              const chomp = Math.sin(et * Math.PI * 6) * 0.08;
+              rightArm.position.set(0.52 - env * 0.32, -0.36 + env * 0.22 + chomp, -0.34 + env * 0.08);
+              rightArm.rotation.set(0.12 + env * 0.55 + chomp, -0.12 + env * 0.45, env * 0.25);
+              eatCamPitch = chomp * 0.45;
+              if (player.eatAnim.crumbCount < 2 && et > 0.45) {
+                player.eatAnim.crumbCount = 2;
+                spawnChocolateCrumbs();
+              }
+            } else if (v === 1) {
+              // Variant 1: Savory side sweep bite
+              const sweep = Math.sin(et * Math.PI * 4) * 0.14;
+              rightArm.position.set(0.52 - env * 0.36 + sweep * 0.5, -0.36 + env * 0.18, -0.34 + env * 0.06);
+              rightArm.rotation.set(0.12 + env * 0.38, -0.12 + env * 0.65 + sweep, env * 0.55);
+              eatCamRoll = sweep * 0.2;
+              if (player.eatAnim.crumbCount < 2 && et > 0.5) {
+                player.eatAnim.crumbCount = 2;
+                spawnChocolateCrumbs();
+              }
+            } else {
+              // Variant 2: Quick energetic toss-chomp
+              const bounce = Math.abs(Math.sin(et * Math.PI * 3)) * 0.11;
+              rightArm.position.set(0.52 - env * 0.28, -0.36 + env * 0.26 + bounce, -0.34 + env * 0.1);
+              rightArm.rotation.set(0.12 + env * 0.72, -0.12 + env * 0.35, -env * 0.18);
+              eatCamY = bounce * 0.35;
+              if (player.eatAnim.crumbCount < 2 && et > 0.35) {
+                player.eatAnim.crumbCount = 2;
+                spawnChocolateCrumbs();
+              }
+            }
+          }
+        }
+
+        camera.position.set(
+          player.pos.x + forwardX * bodyRockForward + rightX * walkBobX,
+          player.pos.y + EYE_HEIGHT + walkBobY + eatCamY,
+          player.pos.z + forwardZ * bodyRockForward + rightZ * walkBobX
+        );
+
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = player.yaw;
+        camera.rotation.x = player.pitch + bodyRockPitch + eatCamPitch;
+        camera.rotation.z = eatCamRoll;
+
+        armsRoot.position.set(0, 0, 0);
+
+        const armSway = Math.sin(player.walkBob) * 0.035 * Math.min(1, horizSpeed / 4);
+        leftArm.position.y = -0.36 + armSway;
+
+        if (!player.eatAnim.active) {
+          if (player.swingTimer > 0) {
+            player.swingTimer -= dt;
+            const s = Math.sin((player.swingTimer / 0.22) * Math.PI);
+            rightArm.rotation.set(0.12 - s * 0.72, -0.12, 0);
+            rightArm.position.set(0.52, -0.36, -0.34 - s * 0.12);
+          } else {
+            rightArm.rotation.set(0.12, -0.12, 0);
+            rightArm.position.set(0.52, -0.36 - armSway, -0.34);
+          }
+        }
+
+        // Third arm remains strictly motionless during petting (no up-down or back-forth hand movement)
+        thirdArm.position.copy(THIRD_ARM_BASE_POS);
+        thirdArm.rotation.copy(THIRD_ARM_BASE_ROT);
+
+        updateStatusHUD();
+      }
+
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const elapsed = now * 0.001;
+
+        updateDayNight(dt, elapsed);
+        updateInteractiveObjects(dt);
+        updateTomPearlAndChocolates(dt, elapsed);
+        updatePlayerAndCamera(dt);
+        updateTargeting();
+        updateAnimals(dt);
+        updateParticles(dt);
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      updateStatusHUD();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
+
